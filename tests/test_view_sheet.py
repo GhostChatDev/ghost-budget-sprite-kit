@@ -267,6 +267,20 @@ def test_the_real_hero_sheet_loads_as_four_views_of_one_height():
     assert nearest_key_distance(views) > TOL  # no key colour left, rim included
 
 
+def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
+    # A sheet at photo size carves into a strip no texture can hold. The old
+    # pass rule (key pixels 0 and width = count * slice_w) called it PASS.
+    from build import MAX_STRIP_W, strip_from_views, strip_problems
+
+    views = project(step_model())
+    strip, _ = strip_from_views(views_from_sheet(sheet_from(views)))
+    checks = {"key_pixels": 0, "hollow_voxels": 0}
+    assert strip_problems(strip, checks) == []
+    wide = strip.__class__(rgba=np.zeros((strip.slice_h, MAX_STRIP_W + 1, 4), dtype=np.uint8),
+                           count=MAX_STRIP_W + 1, slice_w=1, slice_h=strip.slice_h)
+    assert any("wide" in sentence for sentence in strip_problems(wide, checks))
+
+
 def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():
     views = project(step_model())
     sheet = sheet_from(views, pad_top=4)
