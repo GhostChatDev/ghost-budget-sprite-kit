@@ -37,6 +37,37 @@ def assert_views_are_one_height(heights: list[int]) -> None:
     assert max(heights) - min(heights) <= MAX_SPREAD
 
 
+def assert_sheet_picture_has_no_key_fringe(path) -> None:
+    """The check on the sheet picture itself: no pixel is near the key colour without being it.
+
+    The loader throws such pixels away, so a check on its output can never fail.
+    This one reads the picture, so a sheet with a magenta fringe is caught.
+    """
+    with Image.open(path) as img:
+        rgb = np.asarray(img.convert("RGB")).astype(np.int32)
+    d = np.abs(rgb - KEY_RGB).max(axis=-1)
+    assert int(((d > 0) & (d <= TOL)).sum()) == 0
+
+
+def solid_heights(views: dict[str, np.ndarray]) -> dict[str, int]:
+    """How many rows each view's own figure fills, top to bottom."""
+    out = {}
+    for name, v in views.items():
+        rows = np.flatnonzero((v != EMPTY).any(axis=1))
+        out[name] = int(rows[-1] - rows[0] + 1)
+    return out
+
+
+def assert_carved_views_are_one_height(views: dict[str, np.ndarray]) -> None:
+    """The check on the views that are carved: their figures differ by at most one row.
+
+    At sprite size one row is about ten rows of the photo, so a view that is
+    two rows shorter has lost the top of the figure and must be refused.
+    """
+    heights = solid_heights(views)
+    assert max(heights.values()) - min(heights.values()) <= 1
+
+
 def assert_strip_has_no_key_colour(strip) -> None:
     """The check the real-sheet test makes on a carved strip."""
     assert count_key_pixels(strip) == 0
@@ -59,6 +90,7 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
     assert views["back"].shape == (views["side"].shape[0], views["front"].shape[1])
     assert nearest_key_distance(views) > TOL
+    assert_sheet_picture_has_no_key_fringe(sheet_path)
     # the loader's heights are the picture's own heights, measured above
     heights, union = measure_sheet_heights(sheet_path)
     assert len(heights) == 3
@@ -68,6 +100,7 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     # from the three views. The sizes are read from the views, never written
     # down here, so another sheet can replace this one.
     views = shrink_views(views, 64)
+    assert_carved_views_are_one_height(views)
     strip, occ = strip_from_views(views)
     height = views["side"].shape[0]
     length = views["side"].shape[1]
@@ -138,6 +171,11 @@ def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_pat
     x0, x1 = blocks[0]
     rows = np.flatnonzero((np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=1))
     sheet[rows[0] : rows[0] + 12, x0:x1] = KEY_RGB.astype(np.uint8)  # the side figure loses its top twelve rows
+    # one pixel inside the side figure's body is nearly key colour, the way a
+    # fringe looks in a real picture. KEY_RGB has a 255 channel, so a pixel
+    # "five away" must be made by hand or it wraps round to white.
+    body = np.argwhere(np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL)[0]
+    sheet[body[0], x0 + body[1]] = (250, 5, 250)
     bad = tmp_path / "bad_views.png"
     Image.fromarray(sheet, "RGB").save(bad)
 
@@ -146,6 +184,25 @@ def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_pat
     assert heights[0] == before[0] - 12  # the sheet really was broken
     with pytest.raises(AssertionError):
         assert_views_are_one_height(heights)
+    with pytest.raises(AssertionError):
+        assert_sheet_picture_has_no_key_fringe(bad)
+    # a figure three rows shorter than the others is refused too (the limit is 2)
+    sheet[rows[0] + 12 : rows[0] + 15, x0:x1] = KEY_RGB.astype(np.uint8)
+    sheet[body[0], x0 + body[1]] = KEY_RGB.astype(np.uint8)
+    worse = tmp_path / "worse_views.png"
+    Image.fromarray(sheet, "RGB").save(worse)
+    assert measure_sheet_heights(worse)[0][0] == before[0] - 15
+    with pytest.raises(AssertionError):
+        assert_views_are_one_height(measure_sheet_heights(worse)[0])
+    # at sprite size one row is about ten rows of the photo. A figure 25 rows
+    # shorter carves two rows shorter, and that must be refused as well.
+    sheet[rows[0] + 15 : rows[0] + 25, x0:x1] = KEY_RGB.astype(np.uint8)
+    shortest = tmp_path / "shortest_views.png"
+    Image.fromarray(sheet, "RGB").save(shortest)
+    carved = shrink_views(load_views(shortest), 64)
+    assert solid_heights(carved)["side"] == solid_heights(carved)["front"] - 2  # really two rows shorter
+    with pytest.raises(AssertionError):
+        assert_carved_views_are_one_height(carved)
 
     strip, _ = strip_from_views(shrink_views(load_views(sheet_path), 64))
     shown = np.argwhere(strip.rgba[..., 3] > 0)

@@ -240,8 +240,9 @@ def measure_sheet_heights(path):
 
 # How far the figures of one sheet may differ in height, in pixels. A real
 # turnaround is drawn by hand or generated, so its figures rarely match to the
-# pixel; this photo's three figures differ by 2 px.
-MAX_SPREAD = 3
+# pixel; this photo's three figures differ by 2 px. The limit is the photo's own
+# spread: a figure 3 px shorter than the others is refused, not padded.
+MAX_SPREAD = 2
 
 
 def test_three_views_are_taken_as_they_are_and_nothing_is_made_up():
