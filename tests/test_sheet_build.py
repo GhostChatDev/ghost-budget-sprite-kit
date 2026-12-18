@@ -117,6 +117,19 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
     # a sheet is cut down to sprite size, so the strip is far under the texture limit
     assert strip.rgba.shape[1] < 16384
+    # The shipped sheet must pass the build's own list of problems. That list
+    # holds no key colour, no carved voxel left black (a hole in the stack),
+    # a strip a texture can hold, and side pixels that were not cut away.
+    import build
+
+    checks = {
+        "key_pixels": count_key_pixels(strip),
+        "hollow_voxels": build.hollow_voxels(strip, occ),
+        "side_pixels": int((views["side"] != EMPTY).sum()),
+        "side_pixels_lost": build.side_pixels_lost(views),
+    }
+    assert checks["hollow_voxels"] == 0
+    assert build.strip_problems(strip, checks) == []  # the shipped sheet, not a made-up one
 
 
 def test_a_sheet_whose_views_are_not_the_same_height_is_caught(tmp_path):
