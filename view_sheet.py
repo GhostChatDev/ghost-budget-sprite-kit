@@ -29,13 +29,14 @@ from voxel_rover import EMPTY, KEY
 # A JPEG smears a hard edge by a few steps per channel, so an exact match
 # would leave a fringe of half-magenta pixels around every shape.
 TOLERANCE = 32
-# A pixel next to empty space is cut as fringe when it is not at least this
-# share of the way from the key colour to the art beside it. Edge pixels in a
-# picture are a blend of the two, and a JPEG smears that blend outward by a
-# pixel or two, so a fixed distance is not enough: the cut is judged against
-# the art near the pixel.
+# An outline pixel that is more than this share key colour is fringe, not art.
+# Edge pixels in a picture are a blend of the art just inside and the
+# background, and a JPEG smears that blend outward by a pixel or two; a pixel
+# that is mostly key colour is cut, and the cut repeats until none is left.
 EDGE_SHARE = 0.5
-EDGE_RADIUS = 3  # how far the "art beside it" is looked for, in pixels
+# How far the art a fringe pixel is compared with may be, in pixels. A JPEG
+# smears two pixels out, and those pixels are already outside the shape.
+EDGE_RADIUS = 3
 MAX_PASSES = 16
 # Empty columns between two parts of one view are narrower than this.
 MIN_GAP = 2
@@ -58,16 +59,16 @@ def _key_distance(rgb: np.ndarray, key: int) -> np.ndarray:
 
 
 def _touching_background(solid: np.ndarray) -> np.ndarray:
-    """Solid pixels with an empty pixel among their eight neighbours."""
+    """Solid pixels with at least one empty pixel among their eight neighbours."""
     h, w = solid.shape
     pad = np.pad(solid, 1, constant_values=False)
-    around = np.zeros_like(solid)
+    walled_in = np.ones_like(solid)
     for dy in (0, 1, 2):
         for dx in (0, 1, 2):
             if dy == 1 and dx == 1:
                 continue  # the pixel itself
-            around |= pad[dy : dy + h, dx : dx + w]
-    return solid & ~around
+            walled_in &= pad[dy : dy + h, dx : dx + w]
+    return solid & ~walled_in
 
 
 def _window_max(values: np.ndarray, radius: int) -> np.ndarray:
@@ -77,6 +78,23 @@ def _window_max(values: np.ndarray, radius: int) -> np.ndarray:
     span = 2 * radius + 1
     rows = np.maximum.reduce([big[i : i + h, :] for i in range(span)])
     return np.maximum.reduce([rows[:, j : j + w] for j in range(span)])
+
+
+def _fringe(solid: np.ndarray, dist: np.ndarray) -> np.ndarray:
+    """Outline pixels that are less than EDGE_SHARE art, judged against the art just inside.
+
+    An outline pixel in a picture is often a blend of the art beside it and
+    the background, and a JPEG smears that blend outward by a pixel or two. A
+    blend is judged by its key distance: an outline pixel is kept only when it
+    is at least EDGE_SHARE as far from the key colour as the art within
+    EDGE_RADIUS pixels is. A shape with no inside (a line one pixel wide) has
+    no art to compare with and is never fringe.
+    """
+    edge = _touching_background(solid)
+    if not edge.any():
+        return edge
+    art = _window_max(np.where(solid & ~edge, dist, 0), EDGE_RADIUS)
+    return edge & (dist < art * EDGE_SHARE)
 
 
 def _drop_specks(solid: np.ndarray, min_size: int) -> np.ndarray:
@@ -162,14 +180,10 @@ def views_from_sheet(
         )
     solid = _drop_specks(dist > tolerance, min_blob)
     for _ in range(MAX_PASSES):
-        edge = _touching_background(solid)
-        if not edge.any():
-            break
-        art = _window_max(np.where(solid, dist, 0), EDGE_RADIUS)
-        fringe = edge & (dist <= art * EDGE_SHARE + tolerance)
+        fringe = _fringe(solid, dist)
         if not fringe.any():
             break
-        solid &= ~fringe
+        solid = _drop_specks(solid & ~fringe, min_blob)
     solid = _drop_specks(solid, min_blob)
 
     blocks = _blocks(solid, min_gap)

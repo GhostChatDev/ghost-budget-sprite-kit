@@ -32,6 +32,15 @@ def step_model() -> Model:
     return Model(rgb=rgb)
 
 
+def block_model() -> Model:
+    """A plinth with a tower at hero size: 12 wide, 16 long, 20 tall."""
+    rgb = np.zeros((20, 16, 12), dtype=np.int32)
+    rgb[0:6, :, :] = 0x8A6B3F
+    rgb[6:, 3:13, 2:10] = 0xC9A06A
+    rgb[19, 7, 5] = 0xFFD166
+    return Model(rgb=rgb)
+
+
 def to_rgb(view: np.ndarray) -> np.ndarray:
     """A view turned into an (h, w, 3) picture with the key colour where it is empty."""
     out = np.tile(KEY_RGB.astype(np.uint8), (*view.shape, 1))
@@ -98,24 +107,29 @@ def test_standing_views_come_back_equal_height_and_grounded():
 
 
 def test_blended_edge_leaves_no_key_colour_and_keeps_the_inside():
-    views = project(step_model())
+    # A hero-sized shape: the step model's front view is two pixels wide, so
+    # it has no pixel with solid neighbours all round to check.
+    views = project(block_model())
     got = views_from_sheet(sheet_from(views, rim=0.35))
+    assert nearest_key_distance(got) > 3 * TOL  # not even a faint rim
     for name, v in views.items():
         assert (got[name] != EMPTY).sum() > 0, name
-        assert nearest_key_distance(got) > 3 * TOL  # not even a faint rim
+        # the blended outline may be cut; every pixel inside it must be exact
         solid = v != EMPTY
-        p = np.pad(solid, 2, constant_values=False)
-        # pixels at least two steps inside the shape must keep their exact colour
-        inner = p[2:-2, 2:-2]
-        deep = inner.copy()
-        for dy in (-2, -1, 0, 1, 2):
-            for dx in (-2, -1, 0, 1, 2):
-                deep &= np.roll(np.roll(inner, dy, axis=0), dx, axis=1)
-        assert np.array_equal(got[name][deep], v[deep]), name
+        h, w = solid.shape
+        pad = np.pad(solid, 1, constant_values=False)
+        inside = solid.copy()
+        for dy in range(3):
+            for dx in range(3):
+                inside &= pad[dy : dy + h, dx : dx + w]
+        assert inside.any(), name
+        assert np.array_equal(got[name][inside], v[inside]), name
 
 
 def test_jpeg_noise_does_not_break_the_cut(tmp_path):
-    views = project(step_model())
+    # A hero-sized shape, not the tiny one: a JPEG smears edges by a pixel or
+    # two, which a shape only two pixels wide cannot survive at any setting.
+    views = project(block_model())
     path = tmp_path / "sheet.jpg"
     Image.fromarray(sheet_from(views, rim=0.35), mode="RGB").save(path, quality=70)
     got = load_views(path)
