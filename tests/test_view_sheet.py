@@ -234,7 +234,14 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     # sheet itself, not from a number written down here, so a sheet swapped
     # for another one still gets checked. They fail if the views are cut in
     # the wrong order or one is dropped.
-    strip, occ = strip_from_sheet(sheet_path)
+    # The full sheet is bigger than a texture can hold, so build.py refuses
+    # it. The strip is therefore checked on the same real views thinned by a
+    # whole step until the strip fits; the sizes still come from the views.
+    from build import MAX_STRIP_W
+
+    step = max(1, int(np.ceil(np.sqrt(views["side"].shape[0] * views["front"].shape[1] / MAX_STRIP_W))))
+    views = {name: v[::step, ::step] for name, v in views.items()}
+    strip, occ = strip_from_views(views)
     height = views["side"].shape[0]
     length = views["side"].shape[1]
     width = views["front"].shape[1]
@@ -296,6 +303,27 @@ def test_a_missing_sheet_path_is_an_error_and_writes_nothing(tmp_path):
     assert code == 2
     assert not target.exists()
     assert not (tmp_path / "s.png").exists()
+
+
+def test_a_sheet_too_wide_for_a_texture_is_refused_before_anything_is_written(tmp_path, monkeypatch):
+    # The strip's width follows from the views, so build.py can refuse a sheet
+    # that is too big before it carves or saves. It used to write the unusable
+    # strip picture and its JSON first, and only then print FAIL.
+    import build
+
+    monkeypatch.setattr(build, "MAX_STRIP_W", 10)  # the step model's strip is 5 x 4 = 20 px wide
+    sheet = tmp_path / "big_views.png"
+    Image.fromarray(sheet_from(project(step_model())), mode="RGB").save(sheet)
+    out = tmp_path / "big_strip.png"
+    argv = sys.argv
+    sys.argv = ["build.py", "--sheet", str(sheet), "--out", str(out), "--json", str(out.with_suffix(".json"))]
+    try:
+        code = build.main()
+    finally:
+        sys.argv = argv
+    assert code == 1
+    assert not out.exists()
+    assert not out.with_suffix(".json").exists()
 
 
 def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():

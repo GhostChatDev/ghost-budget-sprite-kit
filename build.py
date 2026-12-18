@@ -139,6 +139,16 @@ def main() -> int:
             print(f"sheet refused: {err}")
             print("result    FAIL")
             return 1
+        # The strip's width is known from the views alone (slices x slice
+        # width). A sheet too big for a texture is refused here, before any
+        # carving, so no unusable strip picture is left behind as if it were
+        # a result.
+        too_wide = views["side"].shape[0] * views["front"].shape[1]
+        if too_wide > MAX_STRIP_W:
+            print(f"problem   strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
+                  "shrink the sheet (fewer pixels tall) and build again")
+            print("result    FAIL")
+            return 1
         strip, occ = strip_from_views(views)
         h, l, w = occ.shape  # carve returns (height, length, width)
         model = None
