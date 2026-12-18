@@ -79,7 +79,9 @@ func load_texture(path: String) -> Texture2D:
 	## nearest-neighbour filtering so slices stay crisp.
 	var res: Texture2D = null
 	if ResourceLoader.exists(path):
-		res = load(path) as Texture2D
+		var loaded_resource: Resource = load(path)
+		if loaded_resource is Texture2D:
+			res = loaded_resource
 	if res == null:
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.is_empty():

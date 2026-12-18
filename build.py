@@ -214,6 +214,10 @@ def main() -> int:
 
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
     json_path = Path(args.json) if args.json else out.with_suffix(".json")
+    if out.exists() or json_path.exists():
+        # A sheet named hero_views.png writes art/hero_strip.png, the strip the
+        # Godot viewer reads. Say so, so replacing it is never a surprise.
+        print(f"replaces  existing {out if out.exists() else json_path}")
     save_png(strip.rgba, out)
     if args.scale > 1:
         save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)

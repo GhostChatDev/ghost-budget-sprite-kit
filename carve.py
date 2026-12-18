@@ -133,12 +133,6 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
                     rgb[z, y, x] = top[y, x]            # top face showing
                 elif not side[row, y]:
                     rgb[z, y, x] = front[row, x] or back[row, x]
-                elif x + 1 >= w or not occ[z, y, x + 1]:
-                    rgb[z, y, x] = side[row, y]          # right flank showing
-                elif y + 1 >= l or not occ[z, y + 1, x]:
-                    rgb[z, y, x] = front[row, x] or back[row, x]  # either end can paint the nose
-                elif not side[row, y]:
-                    rgb[z, y, x] = front[row, x] or back[row, x]
                 else:
                     rgb[z, y, x] = side[row, y] or front[row, x] or back[row, x]
     return rgb

@@ -355,7 +355,22 @@ def test_build_path_carves_a_one_sided_protrusion():
     assert not occ[0, :, :4].any()
 
 
-def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
+def test_three_view_paint_keeps_side_colour_and_reports_a_black_hole():
+    from build import hollow_voxels, strip_from_views
+
+    views = {
+        "side": np.full((2, 2), 0x123456, dtype=np.int32),
+        "front": np.full((2, 2), 0x808080, dtype=np.int32),
+        "back": np.full((2, 2), 0x808080, dtype=np.int32),
+    }
+    strip, occ = strip_from_views(views)
+    expected = round(0x12 * 0.74)
+    assert strip.slice_at(0)[..., 0][occ[0]].min() == expected
+    views["side"][:] = EMPTY
+    strip, occ = strip_from_views(views)
+    assert hollow_voxels(strip, occ) == 0  # an absent side uses a coloured end, not a false hole
+
+
     # A sheet at photo size carves into a strip no texture can hold. The old
     # pass rule (key pixels 0 and width = count * slice_w) called it PASS.
     from build import MAX_STRIP_W, strip_from_views, strip_problems

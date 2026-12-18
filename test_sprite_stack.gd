@@ -107,6 +107,13 @@ func run_checks() -> void:
 		expected_from_json = int(metadata.get("count", -1))
 	ok(expected_from_json > 0, "hero strip JSON has a positive slice count (%d)" % expected_from_json)
 	ok(stack.count == expected_from_json, "viewer count matches hero strip JSON (%d)" % expected_from_json)
+	# The JSON names the strip's own size as well as its slice count. Both must
+	# match the PNG that is really on disk, so a strip with the wrong number of
+	# slices cannot pass just because the JSON was written from it.
+	ok(metadata is Dictionary and stack.strip != null
+			and int(metadata.get("strip_w", -1)) == stack.strip.get_width()
+			and int(metadata.get("strip_h", -1)) == stack.strip.get_height(),
+		"the JSON's strip size matches the PNG on disk (%dx%d)" % [stack.strip.get_width(), stack.strip.get_height()])
 	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
 		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
 	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,
