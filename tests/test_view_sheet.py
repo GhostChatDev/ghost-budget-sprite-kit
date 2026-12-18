@@ -211,7 +211,7 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     root = Path(__file__).resolve().parent.parent
     strip, occ = strip_from_sheet(root / "art" / "hero_views.png")
     assert strip.count == occ.shape[0]
-    assert occ.shape == (31, 10, 14)  # height 31, length 10, width 14, as the views say
+    assert occ.shape == (32, 10, 15)  # height 32, length 10, width 15, as the views say
     assert strip.rgba.shape == (strip.slice_h, strip.count * strip.slice_w, 4)
     assert int((strip.rgba[..., 3] > 0).sum()) > 0
 

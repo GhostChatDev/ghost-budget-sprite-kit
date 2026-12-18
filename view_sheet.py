@@ -228,11 +228,31 @@ def views_from_sheet(
 
     top_row = min(c[0] for c in crops[1:])
     bottom_row = max(c[1] for c in crops[1:])
+    # The two end views look at the same object from each end, so they must
+    # come back the same width. A sheet whose back view is a pixel narrower
+    # gets empty columns added on both sides here, centred on the view; it is
+    # never stretched. The columns are added with key colour so an edge
+    # pixel in the sheet is not used.
+    width_ends = max(crops[2][3] - crops[2][2], crops[3][3] - crops[3][2])
+    pad = width_ends  # enough for any centring, and for an edge view
+    key_rgb = np.array([(key >> 16) & 255, (key >> 8) & 255, key & 255], dtype=arr.dtype)
+    padded = np.empty((arr.shape[0], arr.shape[1] + 2 * pad, arr.shape[2]), dtype=arr.dtype)
+    padded[:, pad : pad + arr.shape[1]] = arr
+    padded[:, :pad] = key_rgb
+    padded[:, pad + arr.shape[1] :] = key_rgb
+    arr = padded
+    solid = np.pad(solid, ((0, 0), (pad, pad)), constant_values=False)
+
+    def end_view(crop: tuple[int, int, int, int]) -> np.ndarray:
+        x0, x1 = crop[2] + pad, crop[3] + pad
+        left = (width_ends - (x1 - x0)) // 2
+        return picture(top_row, bottom_row, x0 - left, x0 - left + width_ends)
+
     views = {
-        "top": picture(*crops[0]),
-        "side": picture(top_row, bottom_row, *crops[1][2:]),
-        "front": picture(top_row, bottom_row, *crops[2][2:]),
-        "back": picture(top_row, bottom_row, *crops[3][2:]),
+        "top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad),
+        "side": picture(top_row, bottom_row, crops[1][2] + pad, crops[1][3] + pad),
+        "front": end_view(crops[2]),
+        "back": end_view(crops[3]),
     }
     length, width = views["side"].shape[1], views["front"].shape[1]
     if views["top"].shape != (length, width):
