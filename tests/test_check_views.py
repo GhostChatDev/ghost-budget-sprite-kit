@@ -66,6 +66,21 @@ def test_a_top_view_that_faces_the_other_way_is_named():
     assert len(problems) == 1 and problems[0].startswith("the top view faces the other way")
 
 
+def test_a_wrong_facing_is_found_even_with_blank_padding_around_the_view():
+    views = project(dune_rover())
+    pad = np.zeros((1, views["top"].shape[1]), dtype=views["top"].dtype)
+    views["top"] = np.vstack([views["top"][::-1], pad])  # reversed, plus one empty row
+    problems = check_views(views)
+    assert any(p.startswith("the top view faces the other way") for p in problems)
+
+    views = project(dune_rover())
+    for name in ("front", "back"):
+        views[name] = views[name].copy()
+        views[name][:, :4] = 0
+    views["back"] = np.hstack([np.zeros((views["back"].shape[0], 1), dtype=views["back"].dtype), views["back"][:, ::-1]])
+    assert any(p.startswith("the back view faces the wrong way") for p in check_views(views))
+
+
 def test_a_top_view_at_the_wrong_scale_is_named():
     views = project(dune_rover())
     views["top"] = np.repeat(views["top"], 2, axis=0)

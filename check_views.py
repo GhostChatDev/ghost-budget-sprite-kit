@@ -57,6 +57,12 @@ def _outliers(values: dict[str, float], tolerance: float) -> list[str]:
     return named
 
 
+def _crop(mask: np.ndarray) -> np.ndarray:
+    """The mask cut to the box that holds every drawn pixel."""
+    r, c = _span(mask, 0), _span(mask, 1)
+    return mask[r[0] : r[1] + 1, c[0] : c[1] + 1]
+
+
 def _signed(n: float) -> str:
     return f"{abs(n):.0f} px"
 
@@ -154,16 +160,17 @@ def _facing_problems(masks, standing) -> list[str]:
     out = []
     if "top" in masks:
         # Top rows run along the length, the side view's columns run along the same length.
-        along_top = _profile(masks["top"], 1)
-        along_side = _profile(masks["side"], 0)
+        # Both are cut to the drawn part first: blank padding must not hide a wrong facing.
+        along_top = _profile(_crop(masks["top"]), 1)
+        along_side = _profile(_crop(masks["side"]), 0)
         same, flipped = _agree(along_top, along_side), _agree(along_top[::-1], along_side)
         if flipped > same + FACING_MARGIN:
             out.append(
                 "the top view faces the other way from the side view: its nose is at the opposite end. "
                 "Flip the top view top to bottom so the nose points the same way as in the side view"
             )
-    front, back = masks["front"], masks["back"]
-    if front.shape == back.shape:
+    front, back = _crop(masks["front"]), _crop(masks["back"])
+    if front.shape == back.shape:  # a different size is already named by the scale checks
         def overlap(a, b):
             return float((a & b).sum() / max((a | b).sum(), 1))
         same, flipped = overlap(front, back), overlap(front, back[:, ::-1])
