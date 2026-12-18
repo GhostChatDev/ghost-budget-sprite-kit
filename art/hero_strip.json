@@ -1,0 +1,23 @@
+{
+  "name": "hero",
+  "count": 31,
+  "slice_w": 14,
+  "slice_h": 10,
+  "strip_w": 434,
+  "strip_h": 10,
+  "squash": 0.75,
+  "spacing": 1.0,
+  "source": {
+    "w": 14,
+    "l": 10,
+    "h": 31,
+    "sheet": "art/hero_views.png"
+  },
+  "checks": {
+    "missing_voxels": null,
+    "hull_extras": null,
+    "thin_parts": 129,
+    "key_pixels": 0,
+    "hollow_voxels": 0
+  }
+}

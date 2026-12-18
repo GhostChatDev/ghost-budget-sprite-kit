@@ -43,8 +43,9 @@ MIN_GAP = 2
 # A group of pixels with less than this share of the biggest view's pixels is
 # a speck of noise in the background, not a view.
 MIN_VIEW_SHARE = 0.02
-# Groups of fewer pixels than this are specks of noise, not parts of a view,
-# unless they are clearly art (see SPECK_REACH).
+# Groups of fewer pixels than this are specks of noise, not parts of a view.
+# A lone pixel is always noise. A group of 2 or 3 that reaches far from the key
+# colour (SPECK_REACH) is a real small part of the art and stays.
 MIN_BLOB = 4
 # A small group is still kept when it holds a pixel farther from the key
 # colour than tolerance * SPECK_REACH. JPEG noise around a shape is key colour
@@ -110,9 +111,10 @@ def _drop_specks(solid: np.ndarray, min_size: int, faint: np.ndarray | None = No
     Groups are joined through overlapping row stretches, diagonals included,
     so one speck counts as one group however it is shaped.
 
-    `faint` marks pixels that are still close to the key colour. A small group
-    made only of faint pixels is noise and goes even at size 2; one that
-    holds a pixel far from the key colour is a real part of the art and stays.
+    `faint` marks pixels that are still close to the key colour. Without it
+    this is a plain size rule. With it, a lone pixel always goes (JPEG ringing
+    can put one strong pixel beside a shape), and a group of 2 or 3 pixels
+    goes unless it holds a pixel far from the key colour.
     """
     if min_size <= 1 or not solid.any():
         return solid
@@ -149,7 +151,7 @@ def _drop_specks(solid: np.ndarray, min_size: int, faint: np.ndarray | None = No
         bold[root] = bold.get(root, False) or faint is None or not bool(faint[y, start:end].all())
     keep = np.zeros_like(solid)
     for i, (y, start, end) in enumerate(runs):
-        if size[find(i)] >= min_size or bold[find(i)]:
+        if size[find(i)] >= min_size or (faint is not None and 2 <= size[find(i)] and bold[find(i)]):
             keep[y, start:end] = True
     return keep
 

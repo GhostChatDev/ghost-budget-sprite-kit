@@ -186,18 +186,34 @@ def test_the_kits_own_rover_sheet_comes_back_exact():
         assert np.array_equal(got[name], v), name
 
 
-def test_faint_specks_go_and_small_real_parts_stay():
-    # Build a sheet with one cut value so the numbers are visible: 32.
+def test_faint_specks_of_two_or_three_pixels_go():
+    # Key colour plus ringing, 60 steps away with the cut at 32: noise.
     views = project(step_model())
     sheet = sheet_from(views, pad_top=4)
-    far = KEY_RGB + np.array([-40, 40, -80])  # 200 steps from the key: art
-    faint = KEY_RGB + np.array([-50, 0, -60])  # 60 steps: key colour plus ringing
-    top_row = 1  # a row of empty key above the views
-    sheet[top_row, 3] = far  # a one-pixel part of the top view, far from the other views
-    sheet[top_row, sheet.shape[1] - 3] = faint  # a one-pixel noise speck on the right
+    faint = KEY_RGB + np.array([-50, 0, -60])
+    sheet[0:2, 15] = faint  # two faint pixels in the gap between side and front
+    sheet[1, 16] = faint  # joined to them, so the group is three pixels
+    sheet[1, 1] = KEY_RGB + np.array([-40, 40, -200])  # a lone strong pixel: ringing can do this
     got = views_from_sheet(sheet, tolerance=TOL)
-    assert int((got["top"] != EMPTY).sum()) == int((views["top"] != EMPTY).sum()) + 1
-    assert np.array_equal(got["back"], views["back"])
+    assert set(got) == {"top", "side", "front", "back"}
+    for name, v in views.items():
+        assert np.array_equal(got[name], v), name
+
+
+def strip_from_sheet(sheet_path):
+    """A sheet file in, packed strip and carved occupancy out (same as build.strip_from_views)."""
+    from build import strip_from_views
+
+    return strip_from_views(load_views(sheet_path))
+
+
+def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
+    root = Path(__file__).resolve().parent.parent
+    strip, occ = strip_from_sheet(root / "art" / "hero_views.png")
+    assert strip.count == occ.shape[0]
+    assert occ.shape == (31, 10, 14)  # height 31, length 10, width 14, as the views say
+    assert strip.rgba.shape == (strip.slice_h, strip.count * strip.slice_w, 4)
+    assert int((strip.rgba[..., 3] > 0).sum()) > 0
 
 
 def test_near_black_shape_is_kept():

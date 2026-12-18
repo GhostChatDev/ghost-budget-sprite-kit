@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Write the rover's slice strip to art/ and print what it measured.
+"""Write a slice strip to art/ and print what it measured.
 
-  python3 build.py                  -> art/rover_strip.png + art/rover_strip.json
-  python3 build.py --sheet out.png  -> also save the four views side by side
-  python3 build.py --scale 3        -> also save a 3x nearest-neighbour strip
+  python3 build.py                              -> art/rover_strip.png + art/rover_strip.json
+  python3 build.py --sheet art/hero_views.png   -> art/hero_strip.png + art/hero_strip.json
+  python3 build.py --scale 3                    -> also save a 3x nearest-neighbour strip
+
+Without --sheet it builds the voxel rover and also saves its four views as
+art/rover_views.png. With --sheet it takes the four views from a picture sheet
+instead (see view_sheet.py) and carves those.
 
 The JSON beside the PNG is the contract with the viewer: slice count, slice
 size, and the camera numbers the loop needs. A viewer that reads the count from
@@ -19,8 +23,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from carve import build, count_key_pixels, hull_extras, missing_voxels, thin_parts
-from voxel_rover import KEY, dune_rover, project
+from carve import Strip, build, carve, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
+from view_sheet import load_views
+from voxel_rover import KEY, Model, dune_rover, project
 
 ROOT = Path(__file__).resolve().parent
 ART = ROOT / "art"
@@ -58,27 +63,81 @@ def views_sheet(views: dict[str, np.ndarray], gap: int = 6) -> np.ndarray:
     return sheet
 
 
+def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
+    """Carved voxels whose strip pixel is black, which shows as a hole in the stack.
+
+    paint() gives a buried voxel the side view's colour; where the side view has
+    nothing at that spot the voxel would stay black, so the count is reported.
+    """
+    h = occ.shape[0]
+    black = np.zeros(occ.shape, dtype=bool)
+    for z in range(h):
+        band = strip.rgba[:, z * strip.slice_w : (z + 1) * strip.slice_w, :3]
+        black[z] = occ[z] & (band.max(axis=-1) == 0)
+    return int(black.sum())
+
+
+def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
+    """Four views in, packed strip and carved occupancy out.
+
+    A picture sheet has no voxel model behind it, so the carved occupancy is
+    the model: every voxel in it is a voxel the four views asked for.
+    """
+    occ = carve(views)
+    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
+    return pack(rgb, occ), occ
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build the rover slice strip.")
-    ap.add_argument("--out", default=str(ART / "rover_strip.png"))
-    ap.add_argument("--json", default=str(ART / "rover_strip.json"))
+    ap = argparse.ArgumentParser(description="Build a slice strip.")
+    ap.add_argument("--out", default=None, help="strip PNG (default: art/<name>_strip.png)")
+    ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
-    ap.add_argument("--sheet", default=str(ART / "rover_views.png"))
+    ap.add_argument("--sheet", default=None, help="cut the four views from this sheet picture instead of the rover")
     args = ap.parse_args()
 
-    model = dune_rover()
-    views = project(model)
-    strip, occ = build(model)
+    if args.sheet:
+        sheet_path = Path(args.sheet)
+        if not sheet_path.is_file():
+            print(f"no sheet at {sheet_path}: give the path of a four-view picture")
+            return 2
+        name = sheet_path.stem.removesuffix("_views") or "sheet"
+        try:
+            views = load_views(sheet_path)
+        except ValueError as err:
+            print(f"sheet refused: {err}")
+            print("result    FAIL")
+            return 1
+        strip, occ = strip_from_views(views)
+        h, l, w = occ.shape  # carve returns (height, length, width)
+        model = None
+    else:
+        name = "rover"
+        model = dune_rover()
+        views = project(model)
+        strip, occ = build(model)
+        w, l, h = model.size
 
-    w, l, h = model.size
-    out = Path(args.out)
+    out = Path(args.out) if args.out else ART / f"{name}_strip.png"
+    json_path = Path(args.json) if args.json else out.with_suffix(".json")
     save_png(strip.rgba, out)
     if args.scale > 1:
         save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)
-    save_png(views_sheet(views), Path(args.sheet))
+    if model is not None:
+        save_png(views_sheet(views), ART / "rover_views.png")
 
+    # missing_voxels and hull_extras compare the carve with a model that was
+    # built first. A sheet has no such model, so those two numbers are unknown
+    # (null), not zero. The three that need only the views are still measured.
+    checks = {
+        "missing_voxels": missing_voxels(model, occ) if model is not None else None,
+        "hull_extras": hull_extras(model, occ) if model is not None else None,
+        "thin_parts": thin_parts(occ),
+        "key_pixels": count_key_pixels(strip),
+        "hollow_voxels": hollow_voxels(strip, occ),
+    }
     meta = {
-        "name": "rover",
+        "name": name,
         "count": strip.count,
         "slice_w": strip.slice_w,
         "slice_h": strip.slice_h,
@@ -86,25 +145,23 @@ def main() -> int:
         "strip_h": int(strip.rgba.shape[0]),
         "squash": 0.75,
         "spacing": 1.0,
-        "source": {"w": w, "l": l, "h": h},
-        "checks": {
-            "missing_voxels": missing_voxels(model, occ),
-            "hull_extras": hull_extras(model, occ),
-            "thin_parts": thin_parts(occ),
-            "key_pixels": count_key_pixels(strip),
-        },
+        "source": {"w": w, "l": l, "h": h, "sheet": args.sheet},
+        "checks": checks,
     }
-    Path(args.json).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     c = meta["checks"]
-    print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
-    print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
+    if model is not None:
+        print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
+        print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
+    else:
+        print(f"sheet     {args.sheet}")
+        print(f"carved    {int(occ.sum())} voxels from the four views (w {w} x l {l} x h {h})")
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
-    print(f"views     {args.sheet}")
-    print(f"meta      {args.json}")
-    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']} (both want to be small / zero)")
-    ok = c["missing_voxels"] == 0 and c["key_pixels"] == 0 and meta["strip_w"] == strip.count * strip.slice_w
+    print(f"meta      {json_path}")
+    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']} (all want to be small / zero)")
+    ok = c["missing_voxels"] in (0, None) and c["key_pixels"] == 0 and meta["strip_w"] == strip.count * strip.slice_w
     print("result    " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 

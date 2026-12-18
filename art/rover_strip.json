@@ -10,12 +10,14 @@
   "source": {
     "w": 11,
     "l": 14,
-    "h": 16
+    "h": 16,
+    "sheet": null
   },
   "checks": {
     "missing_voxels": 0,
     "hull_extras": 39,
     "thin_parts": 6,
-    "key_pixels": 0
+    "key_pixels": 0,
+    "hollow_voxels": 0
   }
 }
