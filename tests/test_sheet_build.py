@@ -246,6 +246,40 @@ def test_the_real_sheet_with_a_blended_rim_loses_the_rim(tmp_path, monkeypatch):
     assert loaded_pixels() > limit  # without the rim cut the same sheet keeps the rim
 
 
+def test_views_that_disagree_lose_side_pixels_and_the_build_reports_it(tmp_path):
+    # A strip is carved where the side, front and back views agree. If the
+    # front photo shows nothing in the lower half, every side pixel there is
+    # cut away and the hero loses its legs. The build must say so and not PASS.
+    import build
+
+    views = shrink_views(load_views(Path(__file__).resolve().parent.parent / "art" / "hero_views.png"), 64)
+    assert build.side_pixels_lost(views) <= views["side"].shape[0] * views["side"].shape[1] * build.MAX_SIDE_LOST_SHARE
+    strip, _ = build.strip_from_views(views)
+    good = {"key_pixels": 0, "hollow_voxels": 0, "side_pixels": int((views["side"] != 0).sum()),
+            "side_pixels_lost": build.side_pixels_lost(views)}
+    assert build.strip_problems(strip, good) == []  # the real hero passes
+
+    cut = {k: v.copy() for k, v in views.items()}
+    rows = cut["front"].shape[0]
+    cut["front"][rows // 2 :] = EMPTY  # the front photo shows only the upper half
+    assert build.side_pixels_lost(cut) > good["side_pixels"] * build.MAX_SIDE_LOST_SHARE
+    bad_strip, _ = build.strip_from_views(cut)
+    problems = build.strip_problems(bad_strip, {**good, "side_pixels_lost": build.side_pixels_lost(cut)})
+    assert any("side-view" in sentence for sentence in problems)
+
+    # and the command itself prints FAIL and returns 1 for such a sheet
+    sheet = tmp_path / "halved_views.png"
+    Image.fromarray(sheet_from(cut), mode="RGB").save(sheet)
+    out = tmp_path / "halved_strip.png"
+    argv = sys.argv
+    sys.argv = ["build.py", "--sheet", str(sheet), "--out", str(out), "--json", str(out.with_suffix(".json"))]
+    try:
+        code = build.main()
+    finally:
+        sys.argv = argv
+    assert code == 1
+
+
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
     # A sheet at photo size carves into a strip no texture can hold. The old
     # pass rule (key pixels 0 and width = count * slice_w) called it PASS.

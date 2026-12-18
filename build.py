@@ -82,6 +82,24 @@ def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
 # not usable, because a viewer cannot load it.
 MAX_STRIP_W = 16384
 
+# How much of the side view may be cut away because the front and back views
+# disagree at that height before the strip is called damaged. The hero's three
+# photos lose 7 of 769 side pixels (1%) this way.
+MAX_SIDE_LOST_SHARE = 0.02
+
+
+def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
+    """Side-view pixels at heights where the front and back views agree nowhere.
+
+    A carved voxel needs the side view and both end views at its height. Where
+    the front and back photos show nothing in the same column at that height,
+    every side pixel there is cut away, so the strip loses part of the side
+    silhouette. The count says how much: zero means the three views agree.
+    """
+    side, front, back = (views[k] != 0 for k in ("side", "front", "back"))
+    agree = (front & back).any(axis=1)  # per row: is any column solid in both ends?
+    return int((side & ~agree[:, None]).sum())
+
 
 def strip_problems(strip: Strip, checks: dict) -> list[str]:
     """Sentences naming what makes a strip unusable. Empty means it is usable."""
@@ -96,6 +114,13 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
         problems.append(f"{checks['key_pixels']} strip pixels still show the key colour")
     if checks["hollow_voxels"] != 0:
         problems.append(f"{checks['hollow_voxels']} carved voxels have no colour and would show as holes")
+    lost = checks.get("side_pixels_lost", 0)
+    side_total = checks.get("side_pixels", 0)
+    if side_total and lost > side_total * MAX_SIDE_LOST_SHARE:
+        problems.append(
+            f"{lost} of {side_total} side-view pixels are cut away because the front and back views "
+            "disagree at those heights: the views are not of the same figure"
+        )
     if int((strip.rgba[..., 3] > 0).sum()) == 0:
         problems.append("the carve is empty: the views do not overlap anywhere")
     return problems
@@ -185,6 +210,8 @@ def main() -> int:
         "thin_parts": thin_parts(occ),
         "key_pixels": count_key_pixels(strip),
         "hollow_voxels": hollow_voxels(strip, occ),
+        "side_pixels": int((views["side"] != 0).sum()),
+        "side_pixels_lost": side_pixels_lost(views),
     }
     meta = {
         "name": name,
@@ -211,7 +238,10 @@ def main() -> int:
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
     print(f"meta      {json_path}")
-    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']} (all want to be small / zero)")
+    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']}, "
+          f"side pixels lost {c['side_pixels_lost']} of {c['side_pixels']} (all want to be small / zero)")
+    if c["thin_parts"] > 0:
+        print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
     ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w
     for sentence in strip_problems(strip, c):
         print(f"problem   {sentence}")

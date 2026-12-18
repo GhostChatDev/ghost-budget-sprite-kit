@@ -20,6 +20,8 @@
     "hull_extras": 39,
     "thin_parts": 6,
     "key_pixels": 0,
-    "hollow_voxels": 0
+    "hollow_voxels": 0,
+    "side_pixels": 135,
+    "side_pixels_lost": 0
   }
 }
