@@ -1,0 +1,130 @@
+extends SceneTree
+## Headless test of the slice maths and of the scene's strip contract.
+##
+##   godot --headless --path . --script res://test_sprite_stack.gd
+##
+## It checks the placement maths as numbers (no screen), then loads the real
+## scene and real strip and checks the plan the viewer will draw. Prints one
+## SMOKE line: FAIL means the game is wrong, not the test.
+
+var fails: int = 0
+var checks: int = 0
+
+
+func ok(cond: bool, what: String) -> void:
+	checks += 1
+	if cond:
+		print("  ok   %s" % what)
+	else:
+		fails += 1
+		print("  FAIL %s" % what)
+
+
+func near(a: float, b: float, tol: float = 0.001) -> bool:
+	return absf(a - b) <= tol
+
+
+func corners(t: Transform2D, w: int, h: int) -> PackedVector2Array:
+	## The four corners of a w x h slice rect after transform t.
+	return PackedVector2Array([
+		t * Vector2(0, 0), t * Vector2(w, 0), t * Vector2(0, h), t * Vector2(w, h),
+	])
+
+
+func span(p: PackedVector2Array, axis: int) -> float:
+	var lo := p[0][axis]
+	var hi := lo
+	for v in p:
+		lo = minf(lo, v[axis])
+		hi = maxf(hi, v[axis])
+	return hi - lo
+
+
+func _initialize() -> void:
+	# A script main loop has not run a frame yet when _initialize is called, and
+	# _ready() only fires once the tree processes: so the checks wait one frame.
+	process_frame.connect(_on_first_frame, CONNECT_ONE_SHOT)
+
+
+func _on_first_frame() -> void:
+	run_checks()
+	_finish()
+
+
+func run_checks() -> void:
+	var script: GDScript = load("res://sprite_stack.gd")
+	var s: Node2D = script.new()   # untyped access: these properties live on our script
+	s.set("slice_w", 11)
+	s.set("slice_h", 14)
+	s.set("count", 16)
+	s.set("squash", 1.0)
+	s.set("spacing", 1.0)
+
+	print("slice maths")
+	var flat := corners(s.call("slice_transform", 0, 0.0), 11, 14)
+	ok(near(span(flat, 0), 11.0), "at 0 deg a slice is slice_w wide (11 px)")
+	ok(near(span(flat, 1), 14.0), "at squash 1 it is slice_h tall (14 px)")
+
+	var turned := corners(s.call("slice_transform", 0, PI * 0.5), 11, 14)
+	ok(near(span(turned, 0), 14.0), "at 90 deg width and height swap (14 px)")
+	ok(near(span(turned, 1), 11.0), "at 90 deg the other axis is slice_w (11 px)")
+
+	s.set("squash", 0.75)
+	var squashed := corners(s.call("slice_transform", 0, 0.0), 11, 14)
+	ok(near(span(squashed, 1), 14.0 * 0.75), "squash 0.75 flattens height to 10.5 px")
+
+	# The whole stack is as tall as the slice, plus one lift per slice above ground.
+	var top := corners(s.call("slice_transform", 15, 0.0), 11, 14)
+	var bottom := corners(s.call("slice_transform", 0, 0.0), 11, 14)
+	var lo := top[0].y
+	for v in top:
+		lo = minf(lo, v.y)
+	var hi := bottom[0].y
+	for v in bottom:
+		hi = maxf(hi, v.y)
+	ok(near(hi - lo, 15.0 + 14.0 * 0.75), "stack height = (count-1)*spacing + slice_h*squash = 25.5 px")
+
+	# Turning must not move the ground slice off the floor: the pivot is the centre.
+	var mid := corners(s.call("slice_transform", 0, PI * 0.25), 11, 14)
+	var cx := (mid[0].x + mid[1].x + mid[2].x + mid[3].x) * 0.25
+	ok(near(cx, 0.0, 0.01), "the slice centre stays on x = 0 while it turns")
+	s.free()
+
+	print("strip contract")
+	var scene: PackedScene = load("res://main.tscn")
+	ok(scene != null, "main.tscn loads")
+	if scene == null:
+		_finish()
+		return
+	var main: Node = scene.instantiate()
+	root.add_child(main)
+	var stack: Node = main.get_node("stack")
+	ok(stack.loaded, "the viewer loaded the strip (%s)" % stack.load_error)
+	ok(stack.count == 16, "strip JSON says 16 slices, viewer has %d" % stack.count)
+	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
+		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
+	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,
+		"strip height is slice_h = %d" % stack.slice_h)
+
+	var plan: Array = stack.draw_plan(0.7)
+	ok(plan.size() == stack.count, "draw plan has one entry per slice (%d)" % plan.size())
+	var tiles := true
+	var z := 0
+	for item in plan:
+		var r: Rect2 = item["rect"]
+		if not (near(r.position.x, float(z * stack.slice_w)) and near(r.position.y, 0.0)
+				and near(r.size.x, float(stack.slice_w)) and near(r.size.y, float(stack.slice_h))):
+			tiles = false
+		z += 1
+	ok(tiles, "the source rects tile the strip left to right with no gap or overlap")
+	if plan.size() > 0:
+		var last: Rect2 = plan[plan.size() - 1]["rect"]
+		ok(near(last.end.x, float(stack.strip.get_width())), "the last rect ends at the strip's right edge")
+
+	main.queue_free()
+
+
+func _finish() -> void:
+	print("")
+	print("SMOKE: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	quit(0 if fails == 0 else 1)

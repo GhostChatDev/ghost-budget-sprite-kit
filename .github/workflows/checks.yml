@@ -1,5 +1,9 @@
 name: checks
 
+env:
+  # This repository uses SHA-256; checkout must initialise Git with the same format.
+  GIT_DEFAULT_HASH: sha256
+
 on:
   push:
   workflow_dispatch:
