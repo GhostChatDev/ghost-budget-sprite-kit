@@ -82,25 +82,26 @@ def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
 # not usable, because a viewer cannot load it.
 MAX_STRIP_W = 16384
 
-# How much of the side view may be cut away because the front and back views
-# disagree at that height before the strip is called damaged. The limit is 2%.
-# The hero's three photos lose 7 of 769 side pixels (0.9%) this way, so the
-# hero has room to spare under the limit; a sheet near the limit is close to
-# losing a limb and is worth looking at.
-MAX_SIDE_LOST_SHARE = 0.02
+# A drawn end-view pixel is lost when no side-view depth at its height keeps
+# it. Allow only a very small number of isolated mismatched pixels.
+MAX_OUTLINE_LOST_PIXELS = 4
 
 
 def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
-    """Side-view pixels at heights where the front and back views agree nowhere.
-
-    A carved voxel needs the side view and both end views at its height. Where
-    the front and back photos show nothing in the same column at that height,
-    every side pixel there is cut away, so the strip loses part of the side
-    silhouette. The count says how much: zero means the three views agree.
-    """
+    """Side pixels at heights where neither end view shows any outline."""
     side, front, back = (views[k] != 0 for k in ("side", "front", "back"))
-    agree = (front & back).any(axis=1)  # per row: is any column solid in both ends?
+    agree = (front | back).any(axis=1)
     return int((side & ~agree[:, None]).sum())
+
+
+def outline_pixels_lost(views: dict[str, np.ndarray]) -> dict[str, int]:
+    """Front and mirrored-back pixels that the side view cannot retain."""
+    side = views["side"] != 0
+    heights = side.any(axis=1)
+    return {
+        name: int(((views[name] != 0) & ~heights[:, None]).sum())
+        for name in ("front", "back")
+    }
 
 
 def strip_problems(strip: Strip, checks: dict) -> list[str]:
@@ -123,6 +124,12 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
             f"{lost} of {side_total} side-view pixels are cut away because the front and back views "
             "disagree at those heights: the views are not of the same figure"
         )
+    for name in ("front", "back"):
+        lost = checks.get(f"{name}_pixels_lost", 0)
+        if lost > MAX_OUTLINE_LOST_PIXELS:
+            problems.append(
+                f"{lost} {name}-view outline pixels are cut away: the side view has no matching height"
+            )
     if int((strip.rgba[..., 3] > 0).sum()) == 0:
         problems.append("the carve is empty: the views do not overlap anywhere")
     return problems

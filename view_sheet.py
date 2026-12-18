@@ -275,9 +275,6 @@ def views_from_sheet(
             f"the top view is {views['top'].shape[1]} wide and {views['top'].shape[0]} long, "
             f"but the side view says {length} long and the front view says {width} wide"
         )
-    # Looking from behind swaps left and right. Put the back drawing into the
-    # same x coordinates as the front before any silhouette is compared.
-    views["back"] = views["back"][:, ::-1]
     return views
 
 

@@ -63,6 +63,9 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     from those four look directions, and no closer look is needed.
     """
     top, side, front, back = (_solid(views[k]) for k in ("top", "side", "front", "back"))
+    # The back view looks from the opposite direction: its left is the model's
+    # right. Match it to the front's x axis before comparing any columns.
+    back = back[:, ::-1]
     h, l = side.shape
     w = front.shape[1]
     if top.shape != (l, w) or back.shape != (h, w):
@@ -92,6 +95,7 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
     if missing:
         raise ValueError(f"carve_three_views needs side, front and back views, missing: {sorted(missing)}")
     side, front, back = (_solid(views[k]) for k in ("side", "front", "back"))
+    # Sheet views are already aligned by load_views, including its mirrored back.
     h, l = side.shape
     w = front.shape[1]
     if back.shape != (h, w):
@@ -99,10 +103,7 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
     occ = np.zeros((h, l, w), dtype=bool)
     for z in range(h):
         row = h - 1 - z
-        # A drawn front and back describe the same outline. Keep anything
-        # either end shows: a sword or cape drawn on one end must not vanish
-        # merely because the opposite drawing does not repeat it.
-        occ[z] = side[row][:, None] & (front[row] | back[row])[None, :]
+        occ[z] = side[row][:, None] & (front[row] & back[row])[None, :]
     return occ
 
 
