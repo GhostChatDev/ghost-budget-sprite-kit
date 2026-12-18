@@ -121,17 +121,17 @@ def main() -> int:
     ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     args = ap.parse_args()
 
-    # --sheet used to say where to save the rover's views. A path that is not
-    # a picture yet keeps that meaning, so an old call still works.
-    if args.sheet and not Path(args.sheet).is_file() and args.views is None:
-        args.views = args.sheet
-        args.sheet = None
+    # --sheet is always a picture to read. A missing or mistyped path is an
+    # error, never a place to write: it must never leave a stand-in picture
+    # where the person's own sheet should be. --views is where the rover's
+    # views are saved.
+    if args.sheet and not Path(args.sheet).is_file():
+        print(f"no sheet at {args.sheet}: give the path of a four-view picture that exists")
+        print("result    FAIL")
+        return 2
 
     if args.sheet:
         sheet_path = Path(args.sheet)
-        if not sheet_path.is_file():
-            print(f"no sheet at {sheet_path}: give the path of a four-view picture")
-            return 2
         name = sheet_path.stem.removesuffix("_views") or "sheet"
         try:
             views = load_views(sheet_path)

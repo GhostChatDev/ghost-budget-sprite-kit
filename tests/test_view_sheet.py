@@ -281,6 +281,23 @@ def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
     assert any("wide" in sentence for sentence in strip_problems(wide, checks))
 
 
+def test_a_missing_sheet_path_is_an_error_and_writes_nothing(tmp_path):
+    # A mistyped or missing --sheet path must not fall back to building the
+    # rover: that used to leave a rover picture where the person's sheet goes.
+    import build
+
+    target = tmp_path / "hero_views.png"
+    argv = sys.argv
+    sys.argv = ["build.py", "--sheet", str(target), "--out", str(tmp_path / "s.png"), "--json", str(tmp_path / "s.json")]
+    try:
+        code = build.main()
+    finally:
+        sys.argv = argv
+    assert code == 2
+    assert not target.exists()
+    assert not (tmp_path / "s.png").exists()
+
+
 def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():
     views = project(step_model())
     sheet = sheet_from(views, pad_top=4)
