@@ -302,11 +302,10 @@ def test_front_and_back_outline_loss_are_enforced():
         "front": np.ones((3, 4), dtype=np.int32),
         "back": np.ones((3, 4), dtype=np.int32),
     }
-    views["side"][-1] = EMPTY
-    views["front"][-1] = 0x808080
-    views["back"][-1] = 0x808080
-    strip, _ = build.strip_from_views(views)
-    print("LOSSES", build.outline_pixels_lost(views))
+    views["side"][-2:] = EMPTY
+    views["front"][-2:] = 0x808080
+    views["back"][-2:] = 0x808080
+    strip, _ = build.strip_from_views({**views, "back": views["back"][:, ::-1]})
     checks = {"key_pixels": 0, "hollow_voxels": 0,
               "front_pixels": int((views["front"] != EMPTY).sum()),
               "back_pixels": int((views["back"] != EMPTY).sum()),

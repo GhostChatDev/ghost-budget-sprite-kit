@@ -323,20 +323,20 @@ def test_mirrored_back_carves_a_one_sided_protrusion():
     from carve import carve_three_views
 
     views = {
-        "side": np.full((1, 4), 0x808080, dtype=np.int32),
-        "front": np.full((1, 5), 0x808080, dtype=np.int32),
-        "back": np.full((1, 5), 0x808080, dtype=np.int32),
+        "side": np.full((3, 4), 0x808080, dtype=np.int32),
+        "front": np.full((3, 5), 0x808080, dtype=np.int32),
+        "back": np.full((3, 5), 0x808080, dtype=np.int32),
     }
-    views["front"][0, 1:4] = EMPTY
-    views["back"][0, 4] = EMPTY  # after mirroring this is the left protrusion
+    views["front"][-1, 0] = EMPTY
+    views["front"][-1, 4] = EMPTY
+    views["back"][-1, 1:] = EMPTY  # after mirroring, its ground pixel is on the right
     sheet = sheet_from(views, gap=12)
     aligned = views_from_sheet(sheet, min_blob=1)
-    expected = views["back"][:, ::-1]
-    assert np.array_equal(aligned["back"][:, 1:], expected[:, :4])
-    assert (aligned["back"][:, 0] == EMPTY).all()
-    occ = carve_three_views(aligned)
-    assert occ[0, :, 0].all()
-    assert not occ[0, :, 1:4].any()
+    assert np.array_equal(aligned["back"], views["back"][:, ::-1])
+    occ = carve_three_views(views)
+    assert occ[0, :, 4].all()
+    assert not occ[0, :, 0].any()
+    assert not np.array_equal(carve_three_views({**views, "back": views["back"][:, ::-1]}), occ)
 
 
 def test_a_sword_drawn_only_on_the_front_survives():

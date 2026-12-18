@@ -148,7 +148,8 @@ def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
     no top view is carved from side, front and back only (see
     carve.carve_three_views).
     """
-    occ = carve(views) if "top" in views else carve_three_views(views)
+    occ = (carve(views) if "top" in views else
+           carve_three_views({**views, "back": views["back"][:, ::-1]}))
     rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
     return pack(rgb, occ), occ
 

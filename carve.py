@@ -92,7 +92,9 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
     if missing:
         raise ValueError(f"carve_three_views needs side, front and back views, missing: {sorted(missing)}")
     side, front, back = (_solid(views[k]) for k in ("side", "front", "back"))
-    # Sheet views are already aligned by load_views, including its mirrored back.
+    # This API takes the back as drawn, looking the other way. Align it with
+    # the front before carving; load_views callers reverse their aligned back.
+    back = back[:, ::-1]
     h, l = side.shape
     w = front.shape[1]
     if back.shape != (h, w):
@@ -119,6 +121,7 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
     side = views["side"]
     top = views.get("top")  # a three-view sheet has none
     front = views["front"]
+    back = views["back"]
     for z in range(h):
         row = h - 1 - z
         for y in range(l):
@@ -127,12 +130,16 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
                     continue
                 if top is not None and (z + 1 >= h or not occ[z + 1, y, x]):
                     rgb[z, y, x] = top[y, x]            # top face showing
+                elif not side[row, y]:
+                    rgb[z, y, x] = front[row, x] or back[row, x]
                 elif x + 1 >= w or not occ[z, y, x + 1]:
                     rgb[z, y, x] = side[row, y]          # right flank showing
                 elif y + 1 >= l or not occ[z, y + 1, x]:
-                    rgb[z, y, x] = front[row, x]         # nose showing
+                    rgb[z, y, x] = front[row, x] or back[row, x]  # either end can paint the nose
+                elif not side[row, y]:
+                    rgb[z, y, x] = front[row, x] or back[row, x]
                 else:
-                    rgb[z, y, x] = side[row, y] or front[row, x] or side[row].max() or EMPTY
+                    rgb[z, y, x] = side[row, y] or front[row, x] or back[row, x]
     return rgb
 
 
