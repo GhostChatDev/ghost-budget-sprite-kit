@@ -212,6 +212,40 @@ def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_pat
         assert_strip_has_no_key_colour(strip)
 
 
+def test_the_real_sheet_with_a_blended_rim_loses_the_rim(tmp_path, monkeypatch):
+    # The rim cut in view_sheet.py removes an outline that is mostly key
+    # colour. This takes the real sheet and blends its outline 70% toward the
+    # key colour, the way a photo's edge is, and the views that come back must
+    # hold about the sheet's inside only. With the rim cut taken away the
+    # loader keeps about 13,000 rim pixels and the first check fails.
+    import view_sheet
+
+    root = Path(__file__).resolve().parent.parent
+    with Image.open(root / "art" / "hero_views.png") as img:
+        sheet = np.asarray(img.convert("RGB")).astype(np.int32)
+    solid = np.abs(sheet - KEY_RGB).max(axis=-1) > TOL
+    h, w = solid.shape
+    pad = np.pad(solid, 1, constant_values=False)
+    inside = solid.copy()
+    for dy in range(3):
+        for dx in range(3):
+            inside &= pad[dy : dy + h, dx : dx + w]
+    outline = solid & ~inside
+    rimmed = sheet.copy()
+    rimmed[outline] = np.round(sheet[outline] * 0.3 + KEY_RGB * 0.7)
+    path = tmp_path / "rimmed_views.png"
+    Image.fromarray(rimmed.astype(np.uint8), "RGB").save(path)
+
+    def loaded_pixels() -> int:
+        return sum(int((v != EMPTY).sum()) for v in load_views(path).values())
+
+    limit = int(inside.sum() * 1.01)
+    assert loaded_pixels() <= limit  # the rim is gone
+    cut = view_sheet._fringe
+    monkeypatch.setattr(view_sheet, "_fringe", lambda s, d: cut(s, d) & False)
+    assert loaded_pixels() > limit  # without the rim cut the same sheet keeps the rim
+
+
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
     # A sheet at photo size carves into a strip no texture can hold. The old
     # pass rule (key pixels 0 and width = count * slice_w) called it PASS.
