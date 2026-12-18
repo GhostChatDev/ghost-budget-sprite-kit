@@ -79,13 +79,9 @@ func load_texture(path: String) -> Texture2D:
 	## nearest-neighbour filtering so slices stay crisp.
 	var res: Texture2D = null
 	if ResourceLoader.exists(path):
-		# load() reports a missing .godot import even when the PNG is on disk.
-		# The byte-decoding fallback below is the fresh-clone path, so don't
-		# attempt the import when its sidecar is missing.
-		if FileAccess.file_exists(path + ".import"):
-			var loaded_resource: Resource = load(path)
-			if loaded_resource is Texture2D:
-				res = loaded_resource
+		var loaded_resource: Resource = load(path)
+		if loaded_resource is Texture2D:
+			res = loaded_resource
 	if res == null:
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.is_empty():
