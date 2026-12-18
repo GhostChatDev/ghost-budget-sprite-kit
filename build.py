@@ -118,7 +118,14 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
     ap.add_argument("--sheet", default=None, help="cut the four views from this sheet picture instead of the rover")
+    ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     args = ap.parse_args()
+
+    # --sheet used to say where to save the rover's views. A path that is not
+    # a picture yet keeps that meaning, so an old call still works.
+    if args.sheet and not Path(args.sheet).is_file() and args.views is None:
+        args.views = args.sheet
+        args.sheet = None
 
     if args.sheet:
         sheet_path = Path(args.sheet)
@@ -148,7 +155,7 @@ def main() -> int:
     if args.scale > 1:
         save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)
     if model is not None:
-        save_png(views_sheet(views), ART / "rover_views.png")
+        save_png(views_sheet(views), Path(args.views) if args.views else ART / "rover_views.png")
 
     # missing_voxels and hull_extras compare the carve with a model that was
     # built first. A sheet has no such model, so those two numbers are unknown
