@@ -127,6 +127,17 @@ def test_blended_edge_leaves_no_key_colour_and_keeps_the_inside():
         assert np.array_equal(got[name][inside], v[inside]), name
 
 
+def test_an_edge_that_is_mostly_key_colour_is_cut_away():
+    # rim 0.7: an edge pixel that is mostly key colour, as a blurry photo has.
+    # With the fringe cut the nearest key colour is 160 steps away; without it
+    # the loader keeps those pixels and the nearest is 48, inside 3 * TOL.
+    views = project(block_model())
+    got = views_from_sheet(sheet_from(views, rim=0.7))
+    assert nearest_key_distance(got) > 3 * TOL
+    for name in views:
+        assert (got[name] != EMPTY).any(), name
+
+
 def test_jpeg_noise_does_not_break_the_cut(tmp_path):
     # A hero-sized shape, not the tiny one: a JPEG smears edges by a pixel or
     # two, which a shape only two pixels wide cannot survive at any setting.
@@ -239,6 +250,21 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     shown = strip.rgba[..., 3] > 0
     px = strip.rgba[shown][:, :3].astype(np.int32)
     assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
+
+
+def test_the_real_hero_sheet_loads_as_four_views_of_one_height():
+    # The sheet in art/ is cut from the turnaround photo. This test uses only
+    # the cutter (no build.py), and reads every size from the sheet itself, so
+    # a better sheet can replace this one without touching the test.
+    root = Path(__file__).resolve().parent.parent
+    views = load_views(root / "art" / "hero_views.png")
+    assert set(views) == {"top", "side", "front", "back"}
+    for name, v in views.items():
+        assert (v != EMPTY).any(), name
+    assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
+    assert views["top"].shape == (views["side"].shape[1], views["front"].shape[1])
+    assert views["back"].shape == (views["side"].shape[0], views["front"].shape[1])
+    assert nearest_key_distance(views) > TOL  # no key colour left, rim included
 
 
 def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():
