@@ -293,6 +293,27 @@ def test_views_that_disagree_lose_side_pixels_and_the_build_reports_it(tmp_path)
     assert code == 1
 
 
+def test_front_and_back_outline_loss_are_enforced():
+    import build
+
+    views = {
+        "side": np.ones((3, 2), dtype=np.int32),
+        "front": np.ones((3, 4), dtype=np.int32),
+        "back": np.ones((3, 4), dtype=np.int32),
+    }
+    views["side"][0] = EMPTY
+    views["front"][0] = 0x808080
+    views["back"][0] = 0x808080
+    strip, _ = build.strip_from_views(views)
+    checks = {"key_pixels": 0, "hollow_voxels": 0, **build.outline_pixels_lost(views)}
+    problems = build.strip_problems(strip, checks)
+    assert any("front-view" in sentence for sentence in problems)
+    assert any("back-view" in sentence for sentence in problems)
+    checks.pop("front_pixels_lost")
+    checks.pop("back_pixels_lost")
+    assert not any("outline pixels" in sentence for sentence in build.strip_problems(strip, checks))
+
+
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
     # A sheet at photo size carves into a strip no texture can hold. The old
     # pass rule (key pixels 0 and width = count * slice_w) called it PASS.

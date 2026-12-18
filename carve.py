@@ -103,7 +103,9 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
     occ = np.zeros((h, l, w), dtype=bool)
     for z in range(h):
         row = h - 1 - z
-        occ[z] = side[row][:, None] & (front[row] & back[row])[None, :]
+        # The front and mirrored back are one drawn outline: retain anything
+        # either shows, including a sword or cape drawn on one end only.
+        occ[z] = side[row][:, None] & (front[row] | back[row])[None, :]
     return occ
 
 
@@ -133,7 +135,7 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
                 elif y + 1 >= l or not occ[z, y + 1, x]:
                     rgb[z, y, x] = front[row, x]         # nose showing
                 else:
-                    rgb[z, y, x] = side[row, y] or side[row, max(0, y - 1)] or EMPTY
+                    rgb[z, y, x] = side[row, y] or front[row, x] or side[row].max() or EMPTY
     return rgb
 
 

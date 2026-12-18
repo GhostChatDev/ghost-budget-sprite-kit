@@ -94,7 +94,7 @@ def test_sheet_gives_back_the_four_views():
     got = views_from_sheet(sheet_from(views))
     assert set(got) == {"top", "side", "front", "back"}
     for name, v in views.items():
-        assert np.array_equal(got[name], v), name
+        assert np.array_equal(got[name], v[:, ::-1] if name == "back" else v), name
 
 
 def test_standing_views_come_back_equal_height_and_grounded():
@@ -316,6 +316,38 @@ def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():
     got = views_from_sheet(sheet)
     for name, v in views.items():
         assert np.array_equal(got[name], v), name
+
+
+def test_mirrored_back_carves_a_one_sided_protrusion():
+    from carve import carve_three_views
+
+    views = {
+        "side": np.full((1, 2), 0x808080, dtype=np.int32),
+        "front": np.full((1, 5), 0x808080, dtype=np.int32),
+        "back": np.full((1, 5), 0x808080, dtype=np.int32),
+    }
+    views["front"][0, 1:4] = EMPTY
+    views["back"][0, 0] = EMPTY  # the same three-wide body after mirroring
+    sheet = sheet_from(views)
+    aligned = views_from_sheet(sheet)
+    assert np.array_equal(aligned["back"], views["back"][:, ::-1])
+    occ = carve_three_views(aligned)
+    assert occ[0, :, 0].all()
+    assert not occ[0, :, 1:4].any()
+
+
+def test_a_sword_drawn_only_on_the_front_survives():
+    from carve import carve_three_views
+
+    views = {
+        "side": np.full((1, 2), 0x808080, dtype=np.int32),
+        "front": np.full((1, 5), 0x808080, dtype=np.int32),
+        "back": np.zeros((1, 5), dtype=np.int32),
+    }
+    views["back"][0, 1:4] = 0x808080
+    views["front"][0, 4] = 0xC0C0C0  # sword beyond the body's right edge
+    occ = carve_three_views(views)
+    assert occ[0, :, 4].all()
 
 
 def test_near_black_shape_is_kept():

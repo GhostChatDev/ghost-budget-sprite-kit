@@ -85,6 +85,7 @@ MAX_STRIP_W = 16384
 # A drawn end-view pixel is lost when no side-view depth at its height keeps
 # it. Allow only a very small number of isolated mismatched pixels.
 MAX_OUTLINE_LOST_PIXELS = 4
+MAX_SIDE_LOST_SHARE = 0.02
 
 
 def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
@@ -221,6 +222,7 @@ def main() -> int:
         "hollow_voxels": hollow_voxels(strip, occ),
         "side_pixels": int((views["side"] != 0).sum()),
         "side_pixels_lost": side_pixels_lost(views),
+        **outline_pixels_lost(views),
     }
     meta = {
         "name": name,
