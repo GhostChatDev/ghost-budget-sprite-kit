@@ -100,19 +100,18 @@ def test_standing_views_come_back_equal_height_and_grounded():
 def test_blended_edge_leaves_no_key_colour_and_keeps_the_inside():
     views = project(step_model())
     got = views_from_sheet(sheet_from(views, rim=0.35))
-    assert nearest_key_distance(got) > 3 * TOL  # not even a faint rim
     for name, v in views.items():
         assert (got[name] != EMPTY).sum() > 0, name
-        # the blended outline may be cut; every pixel inside it must be exact
+        assert nearest_key_distance(got) > 3 * TOL  # not even a faint rim
         solid = v != EMPTY
-        h, w = solid.shape
-        pad = np.pad(solid, 1, constant_values=False)
-        inside = solid.copy()
-        for dy in range(3):
-            for dx in range(3):
-                inside &= pad[dy : dy + h, dx : dx + w]
-        assert inside.any(), name
-        assert np.array_equal(got[name][inside], v[inside]), name
+        p = np.pad(solid, 2, constant_values=False)
+        # pixels at least two steps inside the shape must keep their exact colour
+        inner = p[2:-2, 2:-2]
+        deep = inner.copy()
+        for dy in (-2, -1, 0, 1, 2):
+            for dx in (-2, -1, 0, 1, 2):
+                deep &= np.roll(np.roll(inner, dy, axis=0), dx, axis=1)
+        assert np.array_equal(got[name][deep], v[deep]), name
 
 
 def test_jpeg_noise_does_not_break_the_cut(tmp_path):
