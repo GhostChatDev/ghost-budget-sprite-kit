@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Cut a four-view picture sheet into the four views the carver takes.
+
+  python3 view_sheet.py art/hero_views.png   -> prints the size of each view
+
+The sheet is one picture with the object seen from above, from the side, from
+the front and from the back, in that order in one row, drawn on one flat key
+colour (magenta #ff00ff by default). This file only cuts pictures: it never
+carves. `carve.carve` does that, on what comes out of here.
+
+The views that come out carry the picture's own colours, so one pixel is one
+voxel face with no palette step in between. 0 means empty, the same as
+`voxel_rover.project` gives. Pure black (#000000) is refused, because the kit
+reads 0 as empty: a black shape would silently turn into a hole. Use a black
+that is slightly off, such as #050505.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageOps
+
+from voxel_rover import EMPTY, KEY
+
+# How far a pixel may be from the key colour and still count as background.
+# A JPEG smears a hard edge by a few steps per channel, so an exact match
+# would leave a fringe of half-magenta pixels around every shape.
+TOLERANCE = 32
+# A pixel next to empty space is cut as fringe when it is not at least this
+# share of the way from the key colour to the art beside it. Edge pixels in a
+# picture are a blend of the two, and a JPEG smears that blend outward by a
+# pixel or two, so a fixed distance is not enough: the cut is judged against
+# the art near the pixel.
+EDGE_SHARE = 0.5
+EDGE_RADIUS = 3  # how far the "art beside it" is looked for, in pixels
+MAX_PASSES = 16
+# Empty columns between two parts of one view are narrower than this.
+MIN_GAP = 2
+# A group of pixels with less than this share of the biggest view's pixels is
+# a speck of noise in the background, not a view.
+MIN_VIEW_SHARE = 0.02
+# Groups of fewer pixels than this are specks of noise, not parts of a view.
+MIN_BLOB = 4
+
+
+def _runs(line: np.ndarray) -> list[tuple[int, int]]:
+    """Start and end (end not included) of each True stretch in a 1-D boolean line."""
+    edges = np.diff(np.concatenate(([0], line.astype(np.int8), [0])))
+    return list(zip(np.flatnonzero(edges == 1).tolist(), np.flatnonzero(edges == -1).tolist()))
+
+
+def _key_distance(rgb: np.ndarray, key: int) -> np.ndarray:
+    key_rgb = np.array([(key >> 16) & 255, (key >> 8) & 255, key & 255], dtype=np.int32)
+    return np.abs(rgb.astype(np.int32) - key_rgb).max(axis=-1)
+
+
+def _touching_background(solid: np.ndarray) -> np.ndarray:
+    """Solid pixels with an empty pixel among their eight neighbours."""
+    h, w = solid.shape
+    pad = np.pad(solid, 1, constant_values=False)
+    around = np.zeros_like(solid)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            if dy == 1 and dx == 1:
+                continue  # the pixel itself
+            around |= pad[dy : dy + h, dx : dx + w]
+    return solid & ~around
+
+
+def _window_max(values: np.ndarray, radius: int) -> np.ndarray:
+    """The largest value within `radius` steps in each direction, 0 outside the picture."""
+    big = np.pad(values, radius, constant_values=0)
+    h, w = values.shape
+    span = 2 * radius + 1
+    rows = np.maximum.reduce([big[i : i + h, :] for i in range(span)])
+    return np.maximum.reduce([rows[:, j : j + w] for j in range(span)])
+
+
+def _drop_specks(solid: np.ndarray, min_size: int) -> np.ndarray:
+    """Remove groups of touching solid pixels smaller than min_size.
+
+    Groups are joined through overlapping row stretches, diagonals included,
+    so one speck counts as one group however it is shaped.
+    """
+    if min_size <= 1 or not solid.any():
+        return solid
+    runs: list[tuple[int, int, int]] = []  # row, start, end
+    per_row: list[list[int]] = []
+    for y in range(solid.shape[0]):
+        ids = []
+        for start, end in _runs(solid[y]):
+            ids.append(len(runs))
+            runs.append((y, start, end))
+        per_row.append(ids)
+    parent = list(range(len(runs)))
+
+    def find(a: int) -> int:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for y in range(1, len(per_row)):
+        for i in per_row[y]:
+            _, start, end = runs[i]
+            for j in per_row[y - 1]:
+                _, above_start, above_end = runs[j]
+                if start <= above_end and above_start <= end:
+                    a, b = find(i), find(j)
+                    if a != b:
+                        parent[a] = b
+    size: dict[int, int] = {}
+    for i, (_, start, end) in enumerate(runs):
+        size[find(i)] = size.get(find(i), 0) + end - start
+    keep = np.zeros_like(solid)
+    for i, (y, start, end) in enumerate(runs):
+        if size[find(i)] >= min_size:
+            keep[y, start:end] = True
+    return keep
+
+
+def _blocks(solid: np.ndarray, min_gap: int) -> list[tuple[int, int]]:
+    """Column ranges of the views: stretches of used columns, split at wide gaps."""
+    found: list[tuple[int, int]] = []
+    for start, end in _runs(solid.any(axis=0)):
+        if found and start - found[-1][1] < min_gap:
+            found[-1] = (found[-1][0], end)
+        else:
+            found.append((start, end))
+    return found
+
+
+def views_from_sheet(
+    rgb: np.ndarray,
+    *,
+    key: int = KEY,
+    tolerance: int = TOLERANCE,
+    min_gap: int = MIN_GAP,
+    min_view_share: float = MIN_VIEW_SHARE,
+    min_blob: int = MIN_BLOB,
+) -> dict[str, np.ndarray]:
+    """Four views from a sheet picture (h, w, 3). Same shape as `voxel_rover.project`.
+
+    The three standing views (side, front, back) are cut to one shared row
+    range, so they always come back the same height with a shared ground row.
+    A view that is shorter on the sheet gets empty rows at its top; it is never
+    stretched. A sheet that does not hold exactly four views, or whose top view
+    does not match the length and width the other views describe, is refused
+    with a message naming the problem.
+    """
+    arr = np.asarray(rgb)
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        raise ValueError(f"a sheet must be a picture with three colour channels, got shape {arr.shape}")
+    dist = _key_distance(arr[..., :3], key)
+    if bool((arr[..., :3].max(axis=-1) == 0).any()):
+        raise ValueError(
+            "the sheet has pure black (#000000) pixels, and the kit reads black as empty: "
+            "a black shape would turn into a hole. Use a black that is slightly off, such as #050505"
+        )
+    solid = _drop_specks(dist > tolerance, min_blob)
+    for _ in range(MAX_PASSES):
+        edge = _touching_background(solid)
+        if not edge.any():
+            break
+        art = _window_max(np.where(solid, dist, 0), EDGE_RADIUS)
+        fringe = edge & (dist <= art * EDGE_SHARE + tolerance)
+        if not fringe.any():
+            break
+        solid &= ~fringe
+    solid = _drop_specks(solid, min_blob)
+
+    blocks = _blocks(solid, min_gap)
+    counts = [int(solid[:, x0:x1].sum()) for x0, x1 in blocks]
+    if counts:
+        floor = max(counts) * min_view_share
+        blocks = [b for b, c in zip(blocks, counts) if c >= floor]
+    if len(blocks) != 4:
+        raise ValueError(
+            f"found {len(blocks)} views in the sheet, expected 4 "
+            "(top, side, front, back in one row, with a clear gap between them)"
+        )
+    crops = []
+    for x0, x1 in blocks:
+        rows = np.flatnonzero(solid[:, x0:x1].any(axis=1))
+        crops.append((int(rows[0]), int(rows[-1]) + 1, x0, x1))
+
+    def picture(top: int, bottom: int, x0: int, x1: int) -> np.ndarray:
+        view = np.zeros((bottom - top, x1 - x0), dtype=np.int32)
+        part = arr[top:bottom, x0:x1, :3].astype(np.int32)
+        filled = solid[top:bottom, x0:x1]
+        packed = (part[..., 0] << 16) | (part[..., 1] << 8) | part[..., 2]
+        view[filled] = packed[filled]  # picked one pixel at a time, or numpy reads the whole picture as one item
+        return view
+
+    top_row = min(c[0] for c in crops[1:])
+    bottom_row = max(c[1] for c in crops[1:])
+    views = {
+        "top": picture(*crops[0]),
+        "side": picture(top_row, bottom_row, *crops[1][2:]),
+        "front": picture(top_row, bottom_row, *crops[2][2:]),
+        "back": picture(top_row, bottom_row, *crops[3][2:]),
+    }
+    length, width = views["side"].shape[1], views["front"].shape[1]
+    if views["top"].shape != (length, width):
+        raise ValueError(
+            f"the top view is {views['top'].shape[1]} wide and {views['top'].shape[0]} long, "
+            f"but the side view says {length} long and the front view says {width} wide"
+        )
+    return views
+
+
+def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
+    """Read a sheet file and cut it into four views.
+
+    A picture that is already see-through is laid on the key colour first, so
+    a cut-out sheet works as well as one painted on magenta.
+    """
+    key = options.get("key", KEY)
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img).convert("RGBA")
+        back = Image.new("RGBA", img.size, ((key >> 16) & 255, (key >> 8) & 255, key & 255, 255))
+        sheet = np.asarray(Image.alpha_composite(back, img).convert("RGB"))
+    return views_from_sheet(sheet, **options)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python3 view_sheet.py sheet.png")
+    for name, view in load_views(sys.argv[1]).items():
+        print(f"{name:6} {view.shape[1]}x{view.shape[0]}, {int((view != EMPTY).sum())} solid pixels")

@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Tests for the picture cutter. Run from this folder:  python3 -m pytest tests -q
+
+Every test builds a sheet, loads it with the real loader and checks what comes
+back. Nothing here matches text in the source.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from view_sheet import load_views, views_from_sheet  # noqa: E402
+from voxel_rover import EMPTY, KEY, Model, project  # noqa: E402
+
+KEY_RGB = np.array([(KEY >> 16) & 255, (KEY >> 8) & 255, KEY & 255], dtype=np.int32)
+TOL = 32  # the loader's default cut distance; a test must not depend on a hidden number
+
+
+def step_model() -> Model:
+    """A plinth with a tower: 4 wide, 6 long, 5 tall, three colours by height."""
+    rgb = np.zeros((5, 6, 4), dtype=np.int32)
+    rgb[0:2, :, :] = 0x8A6B3F
+    rgb[2:5, 1:4, 1:3] = 0xC9A06A
+    rgb[4, 2, 1] = 0xFFD166
+    return Model(rgb=rgb)
+
+
+def to_rgb(view: np.ndarray) -> np.ndarray:
+    """A view turned into an (h, w, 3) picture with the key colour where it is empty."""
+    out = np.tile(KEY_RGB.astype(np.uint8), (*view.shape, 1))
+    solid = view != EMPTY
+    out[solid, 0] = (view[solid] >> 16) & 255
+    out[solid, 1] = (view[solid] >> 8) & 255
+    out[solid, 2] = view[solid] & 255
+    return out
+
+
+def sheet_from(views: dict[str, np.ndarray], pad_top: int = 0, gap: int = 4, rim: float = 0.0) -> np.ndarray:
+    """One picture of the four views in a row on the key colour, ground line shared.
+
+    pad_top leaves empty key rows above every view, as an artist's sheet would.
+    rim blends the outermost pixels into the key colour, the way a real picture
+    is smoothed at its edges.
+    """
+    order = ["top", "side", "front", "back"]
+    height = max(views[k].shape[0] for k in order) + pad_top
+    width = sum(views[k].shape[1] for k in order) + gap * (len(order) - 1)
+    sheet = np.tile(KEY_RGB.astype(np.uint8), (height, width, 1))
+    x = 0
+    for name in order:
+        block = to_rgb(views[name]).astype(np.int32)
+        solid = views[name] != EMPTY
+        if rim > 0:
+            p = np.pad(solid, 1, constant_values=False)
+            inner = p[1:-1, 1:-1] & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
+            edge = solid & ~inner
+            block[edge] = np.round(block[edge] * (1 - rim) + KEY_RGB * rim).astype(np.int32)
+        vh, vw = block.shape[:2]
+        y = height - vh  # bottom row of every view is the ground line
+        sheet[y : y + vh, x : x + vw] = block.astype(np.uint8)
+        x += vw + gap
+    return sheet
+
+
+def nearest_key_distance(views: dict[str, np.ndarray]) -> int:
+    """The smallest distance to the key colour among all non-empty pixels of all views."""
+    best = 255
+    for v in views.values():
+        if not (v != EMPTY).any():
+            continue
+        px = to_rgb(v)[v != EMPTY].astype(np.int32)
+        best = min(best, int(np.abs(px - KEY_RGB).max(axis=-1).min()))
+    return best
+
+
+def test_sheet_gives_back_the_four_views():
+    views = project(step_model())
+    got = views_from_sheet(sheet_from(views))
+    assert set(got) == {"top", "side", "front", "back"}
+    for name, v in views.items():
+        assert np.array_equal(got[name], v), name
+
+
+def test_standing_views_come_back_equal_height_and_grounded():
+    views = project(step_model())
+    got = views_from_sheet(sheet_from(views, pad_top=3))
+    assert got["side"].shape[0] == got["front"].shape[0] == got["back"].shape[0]
+    assert got["side"].shape[0] == 5  # the empty rows above the views are cut away
+    assert got["side"][-1].any() and got["front"][-1].any() and got["back"][-1].any()
+    assert got["top"].shape == (got["side"].shape[1], got["front"].shape[1])
+
+
+def test_blended_edge_leaves_no_key_colour_and_keeps_the_inside():
+    views = project(step_model())
+    got = views_from_sheet(sheet_from(views, rim=0.35))
+    for name, v in views.items():
+        assert (got[name] != EMPTY).sum() > 0, name
+        assert nearest_key_distance(got) > 3 * TOL  # not even a faint rim
+        solid = v != EMPTY
+        p = np.pad(solid, 2, constant_values=False)
+        # pixels at least two steps inside the shape must keep their exact colour
+        inner = p[2:-2, 2:-2]
+        deep = inner.copy()
+        for dy in (-2, -1, 0, 1, 2):
+            for dx in (-2, -1, 0, 1, 2):
+                deep &= np.roll(np.roll(inner, dy, axis=0), dx, axis=1)
+        assert np.array_equal(got[name][deep], v[deep]), name
+
+
+def test_jpeg_noise_does_not_break_the_cut(tmp_path):
+    views = project(step_model())
+    path = tmp_path / "sheet.jpg"
+    Image.fromarray(sheet_from(views, rim=0.35), mode="RGB").save(path, quality=70)
+    got = load_views(path)
+    assert len(got) == 4
+    for name, v in views.items():
+        assert (got[name] != EMPTY).sum() > 0, name
+    assert nearest_key_distance(got) > TOL
+
+
+def test_stray_pixels_in_the_gap_do_not_make_a_fifth_view():
+    views = project(step_model())
+    sheet = sheet_from(views)
+    sheet[0, 15] = (10, 200, 10)
+    sheet[3, 16] = (10, 10, 200)
+    got = views_from_sheet(sheet)
+    for name, v in views.items():
+        assert np.array_equal(got[name], v), name
+
+
+def test_wrong_number_of_views_is_refused():
+    views = project(step_model())
+    sheet = sheet_from(views)
+    cut = sheet[:, : sheet.shape[1] // 2]  # only the top and side views are left
+    with pytest.raises(ValueError) as err:
+        views_from_sheet(cut)
+    assert "2" in str(err.value)
+
+
+def test_top_view_of_the_wrong_size_is_refused():
+    views = project(step_model())
+    wide = np.zeros((6, 5), dtype=np.int32)
+    wide[:, :4] = views["top"]
+    wide[:, 4] = 0xC9A06A
+    views["top"] = wide
+    with pytest.raises(ValueError) as err:
+        views_from_sheet(sheet_from(views))
+    assert "top" in str(err.value).lower()
+
+
+def test_pure_black_shape_is_refused_because_the_kit_reads_black_as_empty():
+    sheet = sheet_from(project(step_model()))
+    sheet[3, 19] = (0, 0, 0)  # one pure black pixel inside the front view
+    with pytest.raises(ValueError) as err:
+        views_from_sheet(sheet)
+    assert "black" in str(err.value).lower()
+
+
+def test_near_black_shape_is_kept():
+    views = project(step_model())
+    views["front"][0, 1] = 0x050505
+    got = views_from_sheet(sheet_from(views))
+    assert int(got["front"][0, 1]) == 0x050505
