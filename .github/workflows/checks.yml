@@ -4,13 +4,6 @@ on:
   push:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
-concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   python:
     name: carve + pack tests
