@@ -77,6 +77,30 @@ def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
     return int(black.sum())
 
 
+# The widest strip a game texture can be expected to hold. A sheet at photo
+# size carves into a strip far wider than this; it is built, then reported as
+# not usable, because a viewer cannot load it.
+MAX_STRIP_W = 16384
+
+
+def strip_problems(strip: Strip, checks: dict) -> list[str]:
+    """Sentences naming what makes a strip unusable. Empty means it is usable."""
+    problems = []
+    width = int(strip.rgba.shape[1])
+    if width > MAX_STRIP_W:
+        problems.append(
+            f"strip is {width} px wide, over the {MAX_STRIP_W} px a texture can hold: "
+            "shrink the sheet (fewer pixels tall) and build again"
+        )
+    if checks["key_pixels"] != 0:
+        problems.append(f"{checks['key_pixels']} strip pixels still show the key colour")
+    if checks["hollow_voxels"] != 0:
+        problems.append(f"{checks['hollow_voxels']} carved voxels have no colour and would show as holes")
+    if int((strip.rgba[..., 3] > 0).sum()) == 0:
+        problems.append("the carve is empty: the views do not overlap anywhere")
+    return problems
+
+
 def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
     """Four views in, packed strip and carved occupancy out.
 
@@ -161,7 +185,10 @@ def main() -> int:
     print(f"art       {out}")
     print(f"meta      {json_path}")
     print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']} (all want to be small / zero)")
-    ok = c["missing_voxels"] in (0, None) and c["key_pixels"] == 0 and meta["strip_w"] == strip.count * strip.slice_w
+    ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w
+    for sentence in strip_problems(strip, c):
+        print(f"problem   {sentence}")
+        ok = False
     print("result    " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
