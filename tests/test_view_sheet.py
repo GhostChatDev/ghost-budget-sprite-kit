@@ -17,7 +17,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from view_sheet import load_views, views_from_sheet  # noqa: E402
-from voxel_rover import EMPTY, KEY, Model, project  # noqa: E402
+from voxel_rover import EMPTY, KEY, Model, dune_rover, project  # noqa: E402
 
 KEY_RGB = np.array([(KEY >> 16) & 255, (KEY >> 8) & 255, KEY & 255], dtype=np.int32)
 TOL = 32  # the loader's default cut distance; a test must not depend on a hidden number
@@ -175,6 +175,29 @@ def test_pure_black_shape_is_refused_because_the_kit_reads_black_as_empty():
     with pytest.raises(ValueError) as err:
         views_from_sheet(sheet)
     assert "black" in str(err.value).lower()
+
+
+def test_the_kits_own_rover_sheet_comes_back_exact():
+    # The rover has parts only two pixels big; a cut that keeps only the big
+    # shapes returns a side view one pixel too short and refuses the sheet.
+    views = project(dune_rover())
+    got = views_from_sheet(sheet_from(views))
+    for name, v in views.items():
+        assert np.array_equal(got[name], v), name
+
+
+def test_faint_specks_go_and_small_real_parts_stay():
+    # Build a sheet with one cut value so the numbers are visible: 32.
+    views = project(step_model())
+    sheet = sheet_from(views, pad_top=4)
+    far = KEY_RGB + np.array([-40, 40, -80])  # 200 steps from the key: art
+    faint = KEY_RGB + np.array([-50, 0, -60])  # 60 steps: key colour plus ringing
+    top_row = 1  # a row of empty key above the views
+    sheet[top_row, 3] = far  # a one-pixel part of the top view, far from the other views
+    sheet[top_row, sheet.shape[1] - 3] = faint  # a one-pixel noise speck on the right
+    got = views_from_sheet(sheet, tolerance=TOL)
+    assert int((got["top"] != EMPTY).sum()) == int((views["top"] != EMPTY).sum()) + 1
+    assert np.array_equal(got["back"], views["back"])
 
 
 def test_near_black_shape_is_kept():

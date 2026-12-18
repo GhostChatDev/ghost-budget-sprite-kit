@@ -43,8 +43,15 @@ MIN_GAP = 2
 # A group of pixels with less than this share of the biggest view's pixels is
 # a speck of noise in the background, not a view.
 MIN_VIEW_SHARE = 0.02
-# Groups of fewer pixels than this are specks of noise, not parts of a view.
+# Groups of fewer pixels than this are specks of noise, not parts of a view,
+# unless they are clearly art (see SPECK_REACH).
 MIN_BLOB = 4
+# A small group is still kept when it holds a pixel farther from the key
+# colour than tolerance * SPECK_REACH. JPEG noise around a shape is key colour
+# plus ringing (about 60 steps away in the tests, with the cut at 32), while
+# a real small part of the art is far from the key: the kit's own rover sheet
+# has a two-pixel plate 192 steps away, and dropping it shortened the view.
+SPECK_REACH = 3
 
 
 def _runs(line: np.ndarray) -> list[tuple[int, int]]:
@@ -97,11 +104,15 @@ def _fringe(solid: np.ndarray, dist: np.ndarray) -> np.ndarray:
     return edge & (dist < art * EDGE_SHARE)
 
 
-def _drop_specks(solid: np.ndarray, min_size: int) -> np.ndarray:
+def _drop_specks(solid: np.ndarray, min_size: int, faint: np.ndarray | None = None) -> np.ndarray:
     """Remove groups of touching solid pixels smaller than min_size.
 
     Groups are joined through overlapping row stretches, diagonals included,
     so one speck counts as one group however it is shaped.
+
+    `faint` marks pixels that are still close to the key colour. A small group
+    made only of faint pixels is noise and goes even at size 2; one that
+    holds a pixel far from the key colour is a real part of the art and stays.
     """
     if min_size <= 1 or not solid.any():
         return solid
@@ -131,11 +142,14 @@ def _drop_specks(solid: np.ndarray, min_size: int) -> np.ndarray:
                     if a != b:
                         parent[a] = b
     size: dict[int, int] = {}
-    for i, (_, start, end) in enumerate(runs):
-        size[find(i)] = size.get(find(i), 0) + end - start
+    bold: dict[int, bool] = {}
+    for i, (y, start, end) in enumerate(runs):
+        root = find(i)
+        size[root] = size.get(root, 0) + end - start
+        bold[root] = bold.get(root, False) or faint is None or not bool(faint[y, start:end].all())
     keep = np.zeros_like(solid)
     for i, (y, start, end) in enumerate(runs):
-        if size[find(i)] >= min_size:
+        if size[find(i)] >= min_size or bold[find(i)]:
             keep[y, start:end] = True
     return keep
 
@@ -178,13 +192,14 @@ def views_from_sheet(
             "the sheet has pure black (#000000) pixels, and the kit reads black as empty: "
             "a black shape would turn into a hole. Use a black that is slightly off, such as #050505"
         )
-    solid = _drop_specks(dist > tolerance, min_blob)
+    faint = dist <= tolerance * SPECK_REACH
+    solid = _drop_specks(dist > tolerance, min_blob, faint)
     for _ in range(MAX_PASSES):
         fringe = _fringe(solid, dist)
         if not fringe.any():
             break
-        solid = _drop_specks(solid & ~fringe, min_blob)
-    solid = _drop_specks(solid, min_blob)
+        solid = _drop_specks(solid & ~fringe, min_blob, faint)
+    solid = _drop_specks(solid, min_blob, faint)
 
     blocks = _blocks(solid, min_gap)
     counts = [int(solid[:, x0:x1].sum()) for x0, x1 in blocks]
