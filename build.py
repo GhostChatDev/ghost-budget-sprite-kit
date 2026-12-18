@@ -83,8 +83,10 @@ def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
 MAX_STRIP_W = 16384
 
 # How much of the side view may be cut away because the front and back views
-# disagree at that height before the strip is called damaged. The hero's three
-# photos lose 7 of 769 side pixels (1%) this way.
+# disagree at that height before the strip is called damaged. The limit is 2%.
+# The hero's three photos lose 7 of 769 side pixels (0.9%) this way, so the
+# hero has room to spare under the limit; a sheet near the limit is close to
+# losing a limb and is worth looking at.
 MAX_SIDE_LOST_SHARE = 0.02
 
 
