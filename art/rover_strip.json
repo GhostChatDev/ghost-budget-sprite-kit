@@ -11,7 +11,9 @@
     "w": 11,
     "l": 14,
     "h": 16,
-    "sheet": null
+    "sheet": null,
+    "top_view": true,
+    "height": null
   },
   "checks": {
     "missing_voxels": 0,

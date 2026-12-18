@@ -23,8 +23,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from carve import Strip, build, carve, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
-from view_sheet import load_views
+from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
+from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
 
 ROOT = Path(__file__).resolve().parent
@@ -102,12 +102,14 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
 
 
 def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
-    """Four views in, packed strip and carved occupancy out.
+    """Views in, packed strip and carved occupancy out.
 
     A picture sheet has no voxel model behind it, so the carved occupancy is
-    the model: every voxel in it is a voxel the four views asked for.
+    the model: every voxel in it is a voxel the views asked for. A sheet with
+    no top view is carved from side, front and back only (see
+    carve.carve_three_views).
     """
-    occ = carve(views)
+    occ = carve(views) if "top" in views else carve_three_views(views)
     rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
     return pack(rgb, occ), occ
 
@@ -117,7 +119,9 @@ def main() -> int:
     ap.add_argument("--out", default=None, help="strip PNG (default: art/<name>_strip.png)")
     ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
-    ap.add_argument("--sheet", default=None, help="cut the four views from this sheet picture instead of the rover")
+    ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
+    ap.add_argument("--height", type=int, default=64,
+                    help="cut a sheet's views down to this many pixels tall before carving (default 64)")
     ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     args = ap.parse_args()
 
@@ -139,6 +143,10 @@ def main() -> int:
             print(f"sheet refused: {err}")
             print("result    FAIL")
             return 1
+        # A sheet at photo size would carve into a strip thousands of pixels
+        # wide. The views are cut down to sprite size first, by the same factor
+        # for every view, so they still agree on length and width.
+        views = shrink_views(views, args.height)
         # The strip's width is known from the views alone (slices x slice
         # width). A sheet too big for a texture is refused here, before any
         # carving, so no unusable strip picture is left behind as if it were
@@ -146,12 +154,13 @@ def main() -> int:
         too_wide = views["side"].shape[0] * views["front"].shape[1]
         if too_wide > MAX_STRIP_W:
             print(f"problem   strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
-                  "shrink the sheet (fewer pixels tall) and build again")
+                  "lower --height and build again")
             print("result    FAIL")
             return 1
         strip, occ = strip_from_views(views)
         h, l, w = occ.shape  # carve returns (height, length, width)
         model = None
+        has_top = "top" in views
     else:
         name = "rover"
         model = dune_rover()
@@ -186,7 +195,8 @@ def main() -> int:
         "strip_h": int(strip.rgba.shape[0]),
         "squash": 0.75,
         "spacing": 1.0,
-        "source": {"w": w, "l": l, "h": h, "sheet": args.sheet},
+        "source": {"w": w, "l": l, "h": h, "sheet": args.sheet, "top_view": has_top if model is None else True,
+                   "height": args.height if model is None else None},
         "checks": checks,
     }
     json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -196,8 +206,8 @@ def main() -> int:
         print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
         print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
     else:
-        print(f"sheet     {args.sheet}")
-        print(f"carved    {int(occ.sum())} voxels from the four views (w {w} x l {l} x h {h})")
+        print(f"sheet     {args.sheet} ({'four views' if has_top else 'side, front and back only, no top view'})")
+        print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
     print(f"meta      {json_path}")

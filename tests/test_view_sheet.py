@@ -17,7 +17,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from carve import count_key_pixels  # noqa: E402
-from view_sheet import load_views, views_from_sheet  # noqa: E402
+from view_sheet import _runs, load_views, views_from_sheet  # noqa: E402
 from voxel_rover import EMPTY, KEY, Model, dune_rover, project  # noqa: E402
 
 KEY_RGB = np.array([(KEY >> 16) & 255, (KEY >> 8) & 255, KEY & 255], dtype=np.int32)
@@ -59,7 +59,7 @@ def sheet_from(views: dict[str, np.ndarray], pad_top: int = 0, gap: int = 4, rim
     rim blends the outermost pixels into the key colour, the way a real picture
     is smoothed at its edges.
     """
-    order = ["top", "side", "front", "back"]
+    order = [k for k in ("top", "side", "front", "back") if k in views]  # a sheet may have no top view
     height = max(views[k].shape[0] for k in order) + pad_top
     width = sum(views[k].shape[1] for k in order) + gap * (len(order) - 1)
     sheet = np.tile(KEY_RGB.astype(np.uint8), (height, width, 1))
@@ -219,59 +219,140 @@ def strip_from_sheet(sheet_path):
     return strip_from_views(load_views(sheet_path))
 
 
+def measure_sheet_heights(path):
+    """Heights of the figures in the sheet picture, measured from the picture itself.
+
+    No loader involved: non-key pixels are found, split into column blocks at
+    gaps, and each block's top and bottom row give its height. The second
+    value is the height from the highest top to the lowest bottom of all
+    blocks. A test compares the loader's answer with these, so a loader that
+    silently pads or cuts a short view cannot hide a bad sheet.
+    """
+    with Image.open(path) as img:
+        rgb = np.asarray(img.convert("RGB")).astype(np.int32)
+    solid = np.abs(rgb - KEY_RGB).max(axis=-1) > TOL
+    blocks, tops, bottoms = [], [], []
+    for start, end in _runs(solid.any(axis=0)):
+        if blocks and start - blocks[-1][1] < 12:
+            blocks[-1] = (blocks[-1][0], end)
+        else:
+            blocks.append((start, end))
+    out = []
+    for x0, x1 in blocks:
+        rows = np.flatnonzero(solid[:, x0:x1].any(axis=1))
+        out.append(int(rows[-1] - rows[0] + 1))
+        tops.append(int(rows[0]))
+        bottoms.append(int(rows[-1]))
+    return out, max(bottoms) - min(tops) + 1
+
+
+# How far the figures of one sheet may differ in height, in pixels. A real
+# turnaround is drawn by hand or generated, so its figures rarely match to the
+# pixel; this photo's three figures differ by 2 px.
+MAX_SPREAD = 3
+
+
+def test_three_views_are_taken_as_they_are_and_nothing_is_made_up():
+    # A sheet without a top view comes back with side, front and back only.
+    views = project(step_model())
+    three = {k: views[k] for k in ("side", "front", "back")}
+    got = views_from_sheet(sheet_from(three))
+    assert set(got) == {"side", "front", "back"}
+    for name, v in three.items():
+        assert np.array_equal(got[name], v), name
+    # two views are still refused
+    with pytest.raises(ValueError):
+        views_from_sheet(sheet_from({"side": views["side"], "front": views["front"]}))
+
+
+def test_shrinking_keeps_the_views_in_proportion():
+    from view_sheet import shrink_views
+
+    views = project(block_model())
+    small = shrink_views(views, 10)
+    assert {k: v.shape for k, v in small.items()} == {"top": (8, 6), "side": (10, 8), "front": (10, 6),
+                                                      "back": (10, 6)}
+    for name, v in small.items():
+        assert (v != EMPTY).any(), name
+    assert all(np.array_equal(shrink_views(views, 100)[k], v) for k, v in views.items())  # small enough: untouched
+
+
 def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
+    from build import strip_from_views
+    from view_sheet import shrink_views
+
     root = Path(__file__).resolve().parent.parent
     sheet_path = root / "art" / "hero_views.png"
     views = load_views(sheet_path)
-    # what the plan asks of a sheet: four non-empty views, the standing three
-    # the same height, and no key colour left, rim included
-    assert set(views) == {"top", "side", "front", "back"}
+    # the sheet holds side, front and back only: the photo has no top view
+    assert set(views) == {"side", "front", "back"}
     for name, v in views.items():
         assert (v != EMPTY).any(), name
     assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
+    assert views["back"].shape == (views["side"].shape[0], views["front"].shape[1])
     assert nearest_key_distance(views) > TOL
-    # and what build.py --sheet does with it. The sizes are taken from the
-    # sheet itself, not from a number written down here, so a sheet swapped
-    # for another one still gets checked. They fail if the views are cut in
-    # the wrong order or one is dropped.
-    # The full sheet is bigger than a texture can hold, so build.py refuses
-    # it. The strip is therefore checked on the same real views thinned by a
-    # whole step until the strip fits; the sizes still come from the views.
-    from build import MAX_STRIP_W, strip_from_views
-
-    step = max(1, int(np.ceil(np.sqrt(views["side"].shape[0] * views["front"].shape[1] / MAX_STRIP_W))))
-    views = {name: v[::step, ::step] for name, v in views.items()}
+    # the loader's heights are the picture's own heights, measured above
+    heights, union = measure_sheet_heights(sheet_path)
+    assert len(heights) == 3
+    assert max(heights) - min(heights) <= MAX_SPREAD  # the three figures really are one size
+    assert views["side"].shape[0] == union  # and the loader cut them to that, not more or less
+    # and what build.py --sheet does with it: cut to sprite size, then carved
+    # from the three views. The sizes are read from the views, never written
+    # down here, so another sheet can replace this one.
+    views = shrink_views(views, 64)
     strip, occ = strip_from_views(views)
     height = views["side"].shape[0]
     length = views["side"].shape[1]
     width = views["front"].shape[1]
-    assert views["top"].shape == (length, width)
-    assert views["back"].shape == (height, width)
     assert strip.count == height == occ.shape[0]
     assert occ.shape == (height, length, width)
     assert strip.slice_w == width and strip.slice_h == length
     assert strip.rgba.shape == (strip.slice_h, strip.count * strip.slice_w, 4)
     assert int((strip.rgba[..., 3] > 0).sum()) > 0
     assert count_key_pixels(strip) == 0
-    # an opaque strip pixel farther from the key colour than the cut allows would be a rim
+    # an opaque strip pixel nearer the key colour than the cut allows would be a rim
     shown = strip.rgba[..., 3] > 0
     px = strip.rgba[shown][:, :3].astype(np.int32)
     assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
+    # a sheet is cut down to sprite size, so the strip is far under the texture limit
+    assert strip.rgba.shape[1] < 16384
 
 
-def test_the_real_hero_sheet_loads_as_four_views_of_one_height():
-    # The sheet in art/ is cut from the turnaround photo. This test uses only
-    # the cutter (no build.py), and reads every size from the sheet itself, so
-    # a better sheet can replace this one without touching the test.
+def test_a_sheet_whose_views_are_not_the_same_height_is_caught(tmp_path):
+    # The loader gives the standing views one shared row range, so its own
+    # output cannot show a short view. Measuring the picture does: a sheet
+    # with the side figure five rows shorter must fail here.
     root = Path(__file__).resolve().parent.parent
-    views = load_views(root / "art" / "hero_views.png")
-    assert set(views) == {"top", "side", "front", "back"}
+    with Image.open(root / "art" / "hero_views.png") as img:
+        sheet = np.asarray(img.convert("RGB")).copy()
+    blocks = [b for b in _runs((np.abs(sheet.astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=0))]
+    x0, x1 = blocks[0]
+    rows = np.flatnonzero((np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=1))
+    sheet[rows[0] : rows[0] + 12, x0:x1] = KEY_RGB.astype(np.uint8)  # the side figure loses its top twelve rows
+    bad = tmp_path / "bad_views.png"
+    Image.fromarray(sheet, "RGB").save(bad)
+    before, _ = measure_sheet_heights(root / "art" / "hero_views.png")
+    heights, _ = measure_sheet_heights(bad)
+    assert heights[0] == before[0] - 12  # the cut rows were solid, so the side figure is exactly twelve shorter
+    assert max(heights) - min(heights) > MAX_SPREAD  # the check the real-sheet tests make, and it fails here
+
+
+def test_the_real_hero_sheet_loads_as_three_views_of_one_height():
+    # The sheet in art/ is cut from the turnaround photo and has no top view.
+    # This test uses only the cutter (no build.py), and reads every size from
+    # the sheet itself, so a better sheet can replace this one.
+    root = Path(__file__).resolve().parent.parent
+    sheet_path = root / "art" / "hero_views.png"
+    views = load_views(sheet_path)
+    assert set(views) == {"side", "front", "back"}
     for name, v in views.items():
         assert (v != EMPTY).any(), name
     assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
-    assert views["top"].shape == (views["side"].shape[1], views["front"].shape[1])
     assert views["back"].shape == (views["side"].shape[0], views["front"].shape[1])
     assert nearest_key_distance(views) > TOL  # no key colour left, rim included
+    heights, union = measure_sheet_heights(sheet_path)
+    assert max(heights) - min(heights) <= MAX_SPREAD
+    assert views["side"].shape[0] == union
 
 
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():

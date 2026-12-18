@@ -176,14 +176,15 @@ def views_from_sheet(
     min_view_share: float = MIN_VIEW_SHARE,
     min_blob: int = MIN_BLOB,
 ) -> dict[str, np.ndarray]:
-    """Four views from a sheet picture (h, w, 3). Same shape as `voxel_rover.project`.
+    """Three or four views from a sheet picture (h, w, 3). Same shape as `voxel_rover.project`.
 
     The three standing views (side, front, back) are cut to one shared row
     range, so they always come back the same height with a shared ground row.
     A view that is shorter on the sheet gets empty rows at its top; it is never
-    stretched. A sheet that does not hold exactly four views, or whose top view
-    does not match the length and width the other views describe, is refused
-    with a message naming the problem.
+    stretched. A sheet without a top view comes back with side, front and back
+    only: nothing is made up for the missing top. A sheet that holds neither
+    three nor four views, or whose top view does not match the length and width
+    the other views describe, is refused with a message naming the problem.
     """
     arr = np.asarray(rgb)
     if arr.ndim != 3 or arr.shape[2] < 3:
@@ -212,10 +213,11 @@ def views_from_sheet(
     if counts:
         floor = max(counts) * min_view_share
         blocks = [b for b, c in zip(blocks, counts) if c >= floor]
-    if len(blocks) != 4:
+    if len(blocks) not in (3, 4):
         raise ValueError(
             f"found {len(blocks)} views in the sheet, expected 4 "
-            "(top, side, front, back in one row, with a clear gap between them)"
+            "(top, side, front, back in one row, with a clear gap between them) "
+            "or 3 (side, front, back)"
         )
     crops = []
     for x0, x1 in blocks:
@@ -230,14 +232,16 @@ def views_from_sheet(
         view[filled] = packed[filled]  # picked one pixel at a time, or numpy reads the whole picture as one item
         return view
 
-    top_row = min(c[0] for c in crops[1:])
-    bottom_row = max(c[1] for c in crops[1:])
+    has_top = len(crops) == 4
+    standing = crops[1:] if has_top else crops  # side, front, back
+    top_row = min(c[0] for c in standing)
+    bottom_row = max(c[1] for c in standing)
     # The two end views look at the same object from each end, so they must
     # come back the same width. A sheet whose back view is a pixel narrower
     # gets empty columns added on both sides here, centred on the view; it is
     # never stretched. The columns are added with key colour so an edge
     # pixel in the sheet is not used.
-    width_ends = max(crops[2][3] - crops[2][2], crops[3][3] - crops[3][2])
+    width_ends = max(standing[1][3] - standing[1][2], standing[2][3] - standing[2][2])
     pad = width_ends  # enough for any centring, and for an edge view
     key_rgb = np.array([(key >> 16) & 255, (key >> 8) & 255, key & 255], dtype=arr.dtype)
     padded = np.empty((arr.shape[0], arr.shape[1] + 2 * pad, arr.shape[2]), dtype=arr.dtype)
@@ -253,13 +257,14 @@ def views_from_sheet(
         return picture(top_row, bottom_row, x0 - left, x0 - left + width_ends)
 
     views = {
-        "top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad),
-        "side": picture(top_row, bottom_row, crops[1][2] + pad, crops[1][3] + pad),
-        "front": end_view(crops[2]),
-        "back": end_view(crops[3]),
+        "side": picture(top_row, bottom_row, standing[0][2] + pad, standing[0][3] + pad),
+        "front": end_view(standing[1]),
+        "back": end_view(standing[2]),
     }
+    if has_top:
+        views = {"top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad), **views}
     length, width = views["side"].shape[1], views["front"].shape[1]
-    if views["top"].shape != (length, width):
+    if has_top and views["top"].shape != (length, width):
         raise ValueError(
             f"the top view is {views['top'].shape[1]} wide and {views['top'].shape[0]} long, "
             f"but the side view says {length} long and the front view says {width} wide"
@@ -279,6 +284,39 @@ def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
         back = Image.new("RGBA", img.size, ((key >> 16) & 255, (key >> 8) & 255, key & 255, 255))
         sheet = np.asarray(Image.alpha_composite(back, img).convert("RGB"))
     return views_from_sheet(sheet, **options)
+
+
+def shrink_views(views: dict[str, np.ndarray], height: int) -> dict[str, np.ndarray]:
+    """The same views cut down to `height` rows tall, for a sprite-sized strip.
+
+    A sheet at photo size would carve into a strip thousands of pixels wide.
+    Every view is reduced by the same factor, each pixel becoming the average
+    of the solid pixels under it, so the views keep agreeing on length and
+    width. A pixel that is less than half covered becomes empty, and a colour
+    that averages to pure black is lifted, because the kit reads black as
+    empty. Views already at or under `height` come back untouched.
+    """
+    tallest = max(v.shape[0] for v in views.values())
+    if tallest <= height:
+        return dict(views)
+    scale = height / tallest
+    out = {}
+    for name, view in views.items():
+        h, w = view.shape
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        rgba = np.dstack(
+            [
+                np.stack([(view >> 16) & 255, (view >> 8) & 255, view & 255], axis=-1).astype(np.uint8),
+                np.where(view != EMPTY, 255, 0).astype(np.uint8),
+            ]
+        )
+        small = np.asarray(Image.fromarray(rgba, mode="RGBA").resize(size, Image.BOX)).astype(np.int32)
+        packed = (small[..., 0] << 16) | (small[..., 1] << 8) | small[..., 2]
+        filled = small[..., 3] >= 128
+        shrunk = np.zeros((size[1], size[0]), dtype=np.int32)
+        shrunk[filled] = np.maximum(packed[filled], 5)
+        out[name] = shrunk
+    return out
 
 
 if __name__ == "__main__":
