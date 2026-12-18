@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -31,6 +32,20 @@ from view_sheet import _runs, load_views, shrink_views  # noqa: E402
 from voxel_rover import EMPTY  # noqa: E402
 
 
+def assert_views_are_one_height(heights: list[int]) -> None:
+    """The check the real-sheet tests make on the heights of a sheet's figures."""
+    assert max(heights) - min(heights) <= MAX_SPREAD
+
+
+def assert_strip_has_no_key_colour(strip) -> None:
+    """The check the real-sheet test makes on a carved strip."""
+    assert count_key_pixels(strip) == 0
+    # an opaque strip pixel nearer the key colour than the cut allows would be a rim
+    shown = strip.rgba[..., 3] > 0
+    px = strip.rgba[shown][:, :3].astype(np.int32)
+    assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
+
+
 def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     from build import strip_from_views
 
@@ -47,7 +62,7 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     # the loader's heights are the picture's own heights, measured above
     heights, union = measure_sheet_heights(sheet_path)
     assert len(heights) == 3
-    assert max(heights) - min(heights) <= MAX_SPREAD  # the three figures really are one size
+    assert_views_are_one_height(heights)  # the three figures really are one size
     assert views["side"].shape[0] == union  # and the loader cut them to that, not more or less
     # and what build.py --sheet does with it: cut to sprite size, then carved
     # from the three views. The sizes are read from the views, never written
@@ -104,8 +119,40 @@ def test_the_real_hero_sheet_loads_as_three_views_of_one_height():
     assert views["back"].shape == (views["side"].shape[0], views["front"].shape[1])
     assert nearest_key_distance(views) > TOL  # no key colour left, rim included
     heights, union = measure_sheet_heights(sheet_path)
-    assert max(heights) - min(heights) <= MAX_SPREAD
+    assert_views_are_one_height(heights)
     assert views["side"].shape[0] == union
+
+
+def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_path):
+    # The checks the two tests above make must be able to fail. The same real
+    # sheet is broken on purpose: one figure loses its top twelve rows, and the
+    # strip gets one key-coloured pixel. Each check must reject it, so taking
+    # a check out of the tests above makes this test fail.
+    from build import strip_from_views
+
+    root = Path(__file__).resolve().parent.parent
+    sheet_path = root / "art" / "hero_views.png"
+    with Image.open(sheet_path) as img:
+        sheet = np.asarray(img.convert("RGB")).copy()
+    blocks = [b for b in _runs((np.abs(sheet.astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=0))]
+    x0, x1 = blocks[0]
+    rows = np.flatnonzero((np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=1))
+    sheet[rows[0] : rows[0] + 12, x0:x1] = KEY_RGB.astype(np.uint8)  # the side figure loses its top twelve rows
+    bad = tmp_path / "bad_views.png"
+    Image.fromarray(sheet, "RGB").save(bad)
+
+    before, _ = measure_sheet_heights(sheet_path)
+    heights, _ = measure_sheet_heights(bad)
+    assert heights[0] == before[0] - 12  # the sheet really was broken
+    with pytest.raises(AssertionError):
+        assert_views_are_one_height(heights)
+
+    strip, _ = strip_from_views(shrink_views(load_views(sheet_path), 64))
+    shown = np.argwhere(strip.rgba[..., 3] > 0)
+    assert len(shown) > 0
+    strip.rgba[shown[0][0], shown[0][1], :3] = KEY_RGB.astype(np.uint8)  # one visible pixel in the key colour
+    with pytest.raises(AssertionError):
+        assert_strip_has_no_key_colour(strip)
 
 
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():
