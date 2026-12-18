@@ -1,0 +1,29 @@
+; The viewer scene: a stack on the floor, with a text HUD on top of it.
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" path="res://sprite_stack.gd" id="2_stack"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_hud"]
+font_size = 14
+font_color = Color(0.85, 0.88, 0.95, 1)
+
+[node name="main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="stack" type="Node2D" parent="."]
+position = Vector2(320, 300)
+script = ExtResource("2_stack")
+pixel_scale = 4
+turn_speed = 1.1
+spin = true
+
+[node name="ui" type="CanvasLayer" parent="."]
+
+[node name="hud" type="Label" parent="ui"]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 628.0
+offset_bottom = 74.0
+label_settings = SubResource("LabelSettings_hud")
+text = "loading"

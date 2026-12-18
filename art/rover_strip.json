@@ -1,0 +1,21 @@
+{
+  "name": "rover",
+  "count": 16,
+  "slice_w": 11,
+  "slice_h": 14,
+  "strip_w": 176,
+  "strip_h": 14,
+  "squash": 0.75,
+  "spacing": 1.0,
+  "source": {
+    "w": 11,
+    "l": 14,
+    "h": 16
+  },
+  "checks": {
+    "missing_voxels": 0,
+    "hull_extras": 39,
+    "thin_parts": 6,
+    "key_pixels": 0
+  }
+}

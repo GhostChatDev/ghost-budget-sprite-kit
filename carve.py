@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Carve four orthographic views into a sprite-stacking slice strip.
+
+The rule: a voxel survives only where all four views cover it. That is the
+visual hull of the projections, which always contains the solid we started
+from. For a solid whose projections really are its hull, carving is exact.
+
+A stack is confusing the first time, so here is the whole idea in four lines:
+
+  * the strip is one row of slices, ground slice on the left, roof on the right
+  * each slice is a flat top-down picture of the object at one height
+  * draw them bottom to top, each rotated by the same angle, squashed
+    vertically for camera pitch, and lifted one pixel per slice
+  * one small strip therefore gives every angle, in crisp pixels
+
+Axes, matching voxel_rover.py: x = width, y = length (nose at max y), z = height
+with z = 0 the ground. View arrays are indexed with row 0 at the roof, so view
+row 0 is the topmost slice and row H-1 is the ground slice.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from voxel_rover import EMPTY, KEY, Model
+
+
+@dataclass(frozen=True)
+class Strip:
+    """A packed slice strip. rgba[roof_row, ground_row] is the slice stack.
+
+    rgba has shape (slice_h, count * slice_w, 4): one horizontal band of
+    `count` slices, left to right, ground slice first. slice_w is the object's
+    width, slice_h its length, so slice index z is the columns
+    [z * slice_w, (z + 1) * slice_w).
+    """
+
+    rgba: np.ndarray
+    count: int
+    slice_w: int
+    slice_h: int
+
+    def slice_at(self, z: int) -> np.ndarray:
+        """The top-down picture of the object at height z, shape (slice_h, slice_w, 4)."""
+        if not 0 <= z < self.count:
+            raise IndexError(f"slice {z} outside 0..{self.count - 1}")
+        return self.rgba[:, z * self.slice_w : (z + 1) * self.slice_w, :]
+
+
+def _solid(view: np.ndarray) -> np.ndarray:
+    return view != EMPTY
+
+
+def carve(views: dict[str, np.ndarray]) -> np.ndarray:
+    """The occupancy a set of four views describes. Shape (H, L, W), z = 0 at ground.
+
+    A voxel is solid only if the top view covers its footprint AND the side view
+    covers its length at that height AND both the front and back views cover its
+    width at that height. Each view is a set of shadows of the solid; the object
+    must lie in all four, so their intersection is the tightest guess available
+    from those four look directions, and no closer look is needed.
+    """
+    top, side, front, back = (_solid(views[k]) for k in ("top", "side", "front", "back"))
+    h, l = side.shape
+    w = front.shape[1]
+    if top.shape != (l, w) or back.shape != (h, w):
+        raise ValueError(
+            f"views disagree: top {top.shape} should be {(l, w)}, back {back.shape} should be {(h, w)}"
+        )
+    occ = np.zeros((h, l, w), dtype=bool)
+    for z in range(h):
+        row = h - 1 - z  # ground slice is the bottom row of a side view
+        along = side[row][:, None]  # how far back the object reaches at this height
+        across = (front[row] & back[row])[None, :]  # how wide, agreed by both ends
+        occ[z] = top & along & across
+    return occ
+
+
+def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.ndarray:
+    """Give every carved voxel a colour, shape (H, L, W) of 0xRRGGBB.
+
+    A voxel that is on the outside of the carved volume is painted with the view
+    that looks straight at it, so the outside of the stack carries real view
+    detail. A voxel buried inside takes the side view's colour, which never
+    shows but must not be black, or the strip would have holes in it.
+    """
+    h, l, w = occ.shape
+    rgb = np.zeros((h, l, w), dtype=np.int32)
+    side = views["side"]
+    top = views["top"]
+    front = views["front"]
+    for z in range(h):
+        row = h - 1 - z
+        for y in range(l):
+            for x in range(w):
+                if not occ[z, y, x]:
+                    continue
+                if z + 1 >= h or not occ[z + 1, y, x]:
+                    rgb[z, y, x] = top[y, x]            # top face showing
+                elif x + 1 >= w or not occ[z, y, x + 1]:
+                    rgb[z, y, x] = side[row, y]          # right flank showing
+                elif y + 1 >= l or not occ[z, y + 1, x]:
+                    rgb[z, y, x] = front[row, x]         # nose showing
+                else:
+                    rgb[z, y, x] = side[row, y] or side[row, max(0, y - 1)] or EMPTY
+    return rgb
+
+
+def pack(rgb: np.ndarray, occ: np.ndarray) -> Strip:
+    """Pack the carved volume into one strip: ground slice left, roof right.
+
+    Height shading is one multiply per slice, brighter as the slice goes up, so
+    the stack reads as a lit solid without a light per pixel. Empty voxels stay
+    fully transparent -- the strip is a cut-out, not a rectangle.
+    """
+    h, l, w = occ.shape
+    rgba = np.zeros((l, h * w, 4), dtype=np.uint8)
+    for z in range(h):
+        rise = 0.74 + 0.26 * (z / max(1, h - 1))
+        solid = occ[z]
+        if not solid.any():
+            continue
+        col = rgb[z]
+        r = (col >> 16) & 255
+        g = (col >> 8) & 255
+        b = col & 255
+        # a voxel with nothing above it is a top face and catches the light
+        above = np.zeros_like(solid)
+        above[:-1] = solid[1:]
+        capped = np.where(solid & ~above, 1.06, 1.0)
+        k = rise * capped
+        band = rgba[:, z * w : (z + 1) * w, :]
+        band[..., 0] = np.clip(np.round(r * k), 0, 255).astype(np.uint8)
+        band[..., 1] = np.clip(np.round(g * k), 0, 255).astype(np.uint8)
+        band[..., 2] = np.clip(np.round(b * k), 0, 255).astype(np.uint8)
+        band[..., 3] = np.where(solid, 255, 0).astype(np.uint8)
+    return Strip(rgba=rgba, count=h, slice_w=w, slice_h=l)
+
+
+def hull_extras(model: Model, occ: np.ndarray) -> int:
+    """Voxels the carve invented that were not in the model.
+
+    Zero means the four views describe the model exactly. A positive count is
+    not a bug in the carve: it is the honest limit of looking from four
+    directions, and it means the views cannot tell two different solids apart.
+    """
+    return int(np.count_nonzero(occ & ~model.solid))
+
+
+def missing_voxels(model: Model, occ: np.ndarray) -> int:
+    """Model voxels the carve dropped. Anything but zero is a real bug."""
+    return int(np.count_nonzero(model.solid & ~occ))
+
+
+def thin_parts(occ: np.ndarray) -> int:
+    """Voxels that are only one wide in x, y or z, which blink as the stack turns."""
+    if occ.size == 0:
+        return 0
+    pad = np.pad(occ, 1, constant_values=False)
+    mid = pad[1:-1, 1:-1, 1:-1]
+    thin_x = mid & ~pad[1:-1, 1:-1, :-2] & ~pad[1:-1, 1:-1, 2:]
+    thin_y = mid & ~pad[1:-1, :-2, 1:-1] & ~pad[1:-1, 2:, 1:-1]
+    thin_z = mid & ~pad[:-2, 1:-1, 1:-1] & ~pad[2:, 1:-1, 1:-1]
+    return int(np.count_nonzero(thin_x | thin_y | thin_z))
+
+
+def count_key_pixels(strip: Strip) -> int:
+    """Pixels still showing the flat cut-out colour. Must be zero."""
+    rgb = strip.rgba[..., :3].astype(np.int32)
+    key = np.array([(KEY >> 16) & 255, (KEY >> 8) & 255, KEY & 255])
+    return int(np.count_nonzero((strip.rgba[..., 3] > 0) & (np.abs(rgb - key).max(axis=-1) == 0)))
+
+
+def build(model: Model) -> tuple[Strip, np.ndarray]:
+    """Model in, packed strip and carved occupancy out."""
+    from voxel_rover import project
+
+    views = project(model)
+    occ = carve(views)
+    return pack(paint(model, views, occ), occ), occ

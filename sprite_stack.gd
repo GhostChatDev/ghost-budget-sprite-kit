@@ -1,0 +1,178 @@
+extends Node2D
+## Our sprite stack: a horizontal strip of top-down slices, drawn bottom to top
+## and spun about its centre.
+##
+## The whole renderer is the loop in _draw(). Each slice is drawn as its own
+## quad: rotated by the same angle, squashed vertically for camera pitch, and
+## lifted one pixel per slice. Nothing here is per-slice special-cased, so the
+## same code draws any strip that follows the contract in the JSON beside it.
+##
+## Contract, read from the strip's JSON:
+##   ROW 0 of the strip is the roof, the last row is the ground slice.
+##   The strip is one row of slices, ground slice at the left edge.
+
+const METRICS := {
+	"squash": 0.75,   # camera pitch: 1.0 looks straight down, below 0.6 roofs flatten
+	"spacing": 1.0,   # screen px lift per slice
+}
+
+@export var strip_path: String = "res://art/rover_strip.png"
+@export var meta_path: String = "res://art/rover_strip.json"
+@export var pixel_scale: int = 4         # whole-number upscale, so pixels stay crisp
+                                         # (not "scale": Node2D already owns that name)
+@export var turn_speed: float = 1.1      # radians a second when auto-spinning
+@export var spin: bool = true
+
+var strip: Texture2D = null
+var count: int = 0
+var slice_w: int = 0
+var slice_h: int = 0
+var squash: float = METRICS["squash"]
+var spacing: float = METRICS["spacing"]
+var turn: float = -0.6
+var loaded: bool = false
+var load_error: String = ""
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # slices stay crisp, never blurry
+	load_strip()
+
+
+func load_strip() -> void:
+	## Read the strip and its JSON. A strip whose width is not a whole number of
+	## slices is refused here, so a re-exported strip can never silently slice
+	## mid-frame: it fails loudly instead.
+	load_error = ""
+	loaded = false
+	if not FileAccess.file_exists(strip_path):
+		load_error = "no strip at %s" % strip_path
+		push_error(load_error)
+		return
+	strip = load_texture(strip_path)
+	if strip == null:
+		load_error = "could not load %s" % strip_path
+		push_error(load_error)
+		return
+	var meta := read_meta(meta_path)
+	count = int(meta.get("count", 0))
+	slice_w = int(meta.get("slice_w", 0))
+	slice_h = int(meta.get("slice_h", 0))
+	squash = float(meta.get("squash", METRICS["squash"]))
+	spacing = float(meta.get("spacing", METRICS["spacing"]))
+	if count <= 0 or slice_w <= 0 or slice_h <= 0:
+		load_error = "strip JSON is missing count / slice_w / slice_h"
+		push_error(load_error)
+		return
+	if strip.get_width() != count * slice_w or strip.get_height() != slice_h:
+		load_error = "strip is %dx%d, expected %dx%d" % [strip.get_width(), strip.get_height(), count * slice_w, slice_h]
+		push_error(load_error)
+		return
+	loaded = true
+	queue_redraw()
+
+
+func load_texture(path: String) -> Texture2D:
+	## Load the strip as a texture. A fresh clone has no Godot import pass yet, so
+	## the .import sidecar is missing and load() fails on a PNG that is right
+	## there: fall back to reading the bytes and decoding them, then force
+	## nearest-neighbour filtering so slices stay crisp.
+	var res: Texture2D = null
+	if ResourceLoader.exists(path):
+		res = load(path) as Texture2D
+	if res == null:
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.is_empty():
+			return null
+		var img := Image.new()
+		if img.load_png_from_buffer(bytes) != OK:
+			return null
+		res = ImageTexture.create_from_image(img)
+	return res
+
+
+func read_meta(path: String) -> Dictionary:
+	## Read the sidecar JSON, or an empty dictionary if there is not one.
+	if not FileAccess.file_exists(path):
+		return {}
+	var text := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("could not read %s as JSON" % path)
+		return {}
+	return parsed
+
+
+func _process(delta: float) -> void:
+	if spin:
+		turn = wrapf(turn + delta * turn_speed, -PI, PI)
+		queue_redraw()
+
+
+func slice_rect(z: int) -> Rect2:
+	## Where slice z lives in the strip, as a pixel rectangle.
+	## Rows run 0 (roof) to count-1 (ground) down the strip, columns left to right.
+	return Rect2(z * slice_w, 0, slice_w, slice_h)
+
+
+func slice_transform(z: int, at: float) -> Transform2D:
+	## The transform that places slice z for a stack turned by `at` radians.
+	## Rotation happens about the slice centre, never about its top-left corner:
+	## a corner pivot makes the stack wobble as it turns.
+	var centre := Vector2((slice_w - 1) * 0.5, (slice_h - 1) * 0.5)
+	var to_origin := Transform2D(0.0, -centre)
+	var spin_t := Transform2D(at, Vector2.ZERO)
+	var pitch := Transform2D(Vector2(1, 0), Vector2(0, squash), Vector2(0, -roundf(z * spacing)))
+	return pitch * spin_t * to_origin
+
+
+func pivot() -> Vector2:
+	## Ground contact point, in the node's own space.
+	return Vector2.ZERO
+
+
+func draw_plan(at: float) -> Array:
+	## What _draw() will draw, as data: one entry per slice, with the source rect
+	## in the strip and the matrix it lands at. Keeping the placement maths here
+	## and not inside _draw() means the headless test can check the whole plan
+	## (count, tiling, transforms) without a screen.
+	var plan: Array = []
+	if not loaded:
+		return plan
+	var to_screen := Transform2D(Vector2(pixel_scale, 0), Vector2(0, pixel_scale), pivot())
+	for z in count:
+		plan.append({"rect": slice_rect(z), "xform": slice_transform(z, at) * to_screen})
+	return plan
+
+
+func _draw() -> void:
+	for item in draw_plan(turn):
+		draw_set_transform_matrix(item["xform"])
+		draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"])
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	## Keyboard, controller and touch all turn the stack. All three work from the
+	## first build, so no device is a second-class citizen.
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := (event as InputEventKey).keycode
+		if key == KEY_LEFT:
+			turn -= 0.18
+			spin = false
+		elif key == KEY_RIGHT:
+			turn += 0.18
+			spin = false
+		elif key == KEY_SPACE:
+			spin = not spin
+		queue_redraw()
+	elif event is InputEventJoypadMotion:
+		var axis := (event as InputEventJoypadMotion).axis_value
+		if absf(axis) > 0.2:
+			turn = wrapf(turn + axis * 0.06, -PI, PI)
+			spin = false
+			queue_redraw()
+	elif event is InputEventScreenDrag:
+		turn = wrapf(turn + (event as InputEventScreenDrag).relative.x * 0.012, -PI, PI)
+		spin = false
+		queue_redraw()
