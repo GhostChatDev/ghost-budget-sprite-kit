@@ -16,6 +16,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from carve import count_key_pixels  # noqa: E402
 from view_sheet import load_views, views_from_sheet  # noqa: E402
 from voxel_rover import EMPTY, KEY, Model, dune_rover, project  # noqa: E402
 
@@ -209,11 +210,36 @@ def strip_from_sheet(sheet_path):
 
 def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     root = Path(__file__).resolve().parent.parent
-    strip, occ = strip_from_sheet(root / "art" / "hero_views.png")
+    sheet_path = root / "art" / "hero_views.png"
+    views = load_views(sheet_path)
+    # what the plan asks of a sheet: four non-empty views, the standing three
+    # the same height, and no key colour left, rim included
+    assert set(views) == {"top", "side", "front", "back"}
+    for name, v in views.items():
+        assert (v != EMPTY).any(), name
+    assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
+    assert nearest_key_distance(views) > TOL
+    # and what build.py --sheet does with it
+    strip, occ = strip_from_sheet(sheet_path)
     assert strip.count == occ.shape[0]
     assert occ.shape == (32, 10, 15)  # height 32, length 10, width 15, as the views say
     assert strip.rgba.shape == (strip.slice_h, strip.count * strip.slice_w, 4)
     assert int((strip.rgba[..., 3] > 0).sum()) > 0
+    assert count_key_pixels(strip) == 0
+    # an opaque strip pixel farther from the key colour than the cut allows would be a rim
+    shown = strip.rgba[..., 3] > 0
+    px = strip.rgba[shown][:, :3].astype(np.int32)
+    assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
+
+
+def test_black_label_pixels_on_the_background_do_not_refuse_the_sheet():
+    views = project(step_model())
+    sheet = sheet_from(views, pad_top=4)
+    sheet[0, 0] = (0, 0, 0)  # a lone black letter pixel in the margin
+    sheet[0, sheet.shape[1] // 2] = (0, 0, 0)
+    got = views_from_sheet(sheet)
+    for name, v in views.items():
+        assert np.array_equal(got[name], v), name
 
 
 def test_near_black_shape_is_kept():

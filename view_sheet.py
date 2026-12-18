@@ -189,11 +189,6 @@ def views_from_sheet(
     if arr.ndim != 3 or arr.shape[2] < 3:
         raise ValueError(f"a sheet must be a picture with three colour channels, got shape {arr.shape}")
     dist = _key_distance(arr[..., :3], key)
-    if bool((arr[..., :3].max(axis=-1) == 0).any()):
-        raise ValueError(
-            "the sheet has pure black (#000000) pixels, and the kit reads black as empty: "
-            "a black shape would turn into a hole. Use a black that is slightly off, such as #050505"
-        )
     faint = dist <= tolerance * SPECK_REACH
     solid = _drop_specks(dist > tolerance, min_blob, faint)
     for _ in range(MAX_PASSES):
@@ -202,6 +197,15 @@ def views_from_sheet(
             break
         solid = _drop_specks(solid & ~fringe, min_blob, faint)
     solid = _drop_specks(solid, min_blob, faint)
+
+    # Pure black is refused only where it is part of a view. Black labels or
+    # notes on the background are cut away as specks and do not matter.
+    black = arr[..., :3].max(axis=-1) == 0
+    if bool((black & solid).any()):
+        raise ValueError(
+            "a view has pure black (#000000) pixels, and the kit reads black as empty: "
+            "a black shape would turn into a hole. Use a black that is slightly off, such as #050505"
+        )
 
     blocks = _blocks(solid, min_gap)
     counts = [int(solid[:, x0:x1].sum()) for x0, x1 in blocks]
