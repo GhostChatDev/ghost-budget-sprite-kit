@@ -57,12 +57,13 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     """The occupancy a set of four views describes. Shape (H, L, W), z = 0 at ground.
 
     A voxel is solid only if the top view covers its footprint AND the side view
-    covers its length at that height AND both the front and back views cover its
-    width at that height. Each view is a set of shadows of the solid; the object
-    must lie in all four, so their intersection is the tightest guess available
-    from those four look directions, and no closer look is needed.
+    covers its length at that height AND either end view covers its width at
+    that height. Front and mirrored back are one outline: a cape or sword shown
+    by only one of them must not be erased by the other. Each view is a shadow
+    of the solid, so their intersection is the tightest guess available.
     """
     top, side, front, back = (_solid(views[k]) for k in ("top", "side", "front", "back"))
+    back = back[:, ::-1]  # the back view looks the other way; align it with the front
     h, l = side.shape
     w = front.shape[1]
     if top.shape != (l, w) or back.shape != (h, w):
@@ -73,8 +74,38 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     for z in range(h):
         row = h - 1 - z  # ground slice is the bottom row of a side view
         along = side[row][:, None]  # how far back the object reaches at this height
-        across = (front[row] & back[row])[None, :]  # how wide, agreed by both ends
+        across = (front[row] | back[row])[None, :]  # either end keeps its own outline
         occ[z] = top & along & across
+    return occ
+
+
+def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
+    """The occupancy three views describe (side, front, back), shape (H, L, W).
+
+    Without a top view nothing says where the solid stops along its length or
+    width, so a voxel survives wherever the side view and both end views agree
+    at that height. The result holds the four-view carve of the same views,
+    and can be larger: a floor the side view shows is filled across the whole
+    width the end views allow. Nothing here is made up; it is the most the
+    three views can tell.
+    """
+    missing = {"side", "front", "back"} - set(views)
+    if missing:
+        raise ValueError(f"carve_three_views needs side, front and back views, missing: {sorted(missing)}")
+    side, front, back = (_solid(views[k]) for k in ("side", "front", "back"))
+    # This API takes the back as drawn, looking the other way. Align it with
+    # the front before carving; every caller passes the view as loaded.
+    back = back[:, ::-1]
+    h, l = side.shape
+    w = front.shape[1]
+    if back.shape != (h, w):
+        raise ValueError(f"views disagree: back {back.shape} should be {(h, w)}")
+    occ = np.zeros((h, l, w), dtype=bool)
+    for z in range(h):
+        row = h - 1 - z
+        # The front and mirrored back are one drawn outline: retain anything
+        # either shows, including a sword or cape drawn on one end only.
+        occ[z] = side[row][:, None] & (front[row] | back[row])[None, :]
     return occ
 
 
@@ -89,22 +120,21 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
     h, l, w = occ.shape
     rgb = np.zeros((h, l, w), dtype=np.int32)
     side = views["side"]
-    top = views["top"]
+    top = views.get("top")  # a three-view sheet has none
     front = views["front"]
+    back = views["back"]
     for z in range(h):
         row = h - 1 - z
         for y in range(l):
             for x in range(w):
                 if not occ[z, y, x]:
                     continue
-                if z + 1 >= h or not occ[z + 1, y, x]:
+                if top is not None and (z + 1 >= h or not occ[z + 1, y, x]):
                     rgb[z, y, x] = top[y, x]            # top face showing
-                elif x + 1 >= w or not occ[z, y, x + 1]:
-                    rgb[z, y, x] = side[row, y]          # right flank showing
-                elif y + 1 >= l or not occ[z, y + 1, x]:
-                    rgb[z, y, x] = front[row, x]         # nose showing
+                elif not side[row, y]:
+                    rgb[z, y, x] = front[row, x] or back[row, x]
                 else:
-                    rgb[z, y, x] = side[row, y] or side[row, max(0, y - 1)] or EMPTY
+                    rgb[z, y, x] = side[row, y] or front[row, x] or back[row, x]
     return rgb
 
 

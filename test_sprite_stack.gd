@@ -52,11 +52,12 @@ func _on_first_frame() -> void:
 
 
 func run_checks() -> void:
+	var expected_slices: int = 16
 	var script: GDScript = load("res://sprite_stack.gd")
 	var s: Node2D = script.new()   # untyped access: these properties live on our script
 	s.set("slice_w", 11)
 	s.set("slice_h", 14)
-	s.set("count", 16)
+	s.set("count", expected_slices)
 	s.set("squash", 1.0)
 	s.set("spacing", 1.0)
 
@@ -74,7 +75,7 @@ func run_checks() -> void:
 	ok(near(span(squashed, 1), 14.0 * 0.75), "squash 0.75 flattens height to 10.5 px")
 
 	# The whole stack is as tall as the slice, plus one lift per slice above ground.
-	var top := corners(s.call("slice_transform", 15, 0.0), 11, 14)
+	var top := corners(s.call("slice_transform", expected_slices - 1, 0.0), 11, 14)
 	var bottom := corners(s.call("slice_transform", 0, 0.0), 11, 14)
 	var lo := top[0].y
 	for v in top:
@@ -100,7 +101,19 @@ func run_checks() -> void:
 	root.add_child(main)
 	var stack: Node = main.get_node("stack")
 	ok(stack.loaded, "the viewer loaded the strip (%s)" % stack.load_error)
-	ok(stack.count == 16, "strip JSON says 16 slices, viewer has %d" % stack.count)
+	var metadata = JSON.parse_string(FileAccess.get_file_as_string("res://art/hero_strip.json"))
+	var expected_from_json: int = -1
+	if metadata is Dictionary:
+		expected_from_json = int(metadata.get("count", -1))
+	ok(expected_from_json > 0, "hero strip JSON has a positive slice count (%d)" % expected_from_json)
+	ok(stack.count == expected_from_json, "viewer count matches hero strip JSON (%d)" % expected_from_json)
+	# The JSON names the strip's own size as well as its slice count. Both must
+	# match the PNG that is really on disk, so a strip with the wrong number of
+	# slices cannot pass just because the JSON was written from it.
+	ok(metadata is Dictionary and stack.strip != null
+			and int(metadata.get("strip_w", -1)) == stack.strip.get_width()
+			and int(metadata.get("strip_h", -1)) == stack.strip.get_height(),
+		"the JSON's strip size matches the PNG on disk (%dx%d)" % [stack.strip.get_width(), stack.strip.get_height()])
 	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
 		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
 	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,

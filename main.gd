@@ -1,6 +1,6 @@
 extends Node2D
-## Sets the rover down on a grid floor and puts the numbers on screen, so what
-## you see while it spins can be checked against art/rover_strip.json.
+## Sets the hero down on a grid floor and puts the numbers on screen, so what
+## you see while it spins can be checked against art/hero_strip.json.
 
 @onready var stack = $stack   # untyped: the node is our stack script, read at runtime
 @onready var hud: Label = $ui/hud

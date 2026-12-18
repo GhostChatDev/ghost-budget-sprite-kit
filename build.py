@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Write the rover's slice strip to art/ and print what it measured.
+"""Write a slice strip to art/ and print what it measured.
 
-  python3 build.py                  -> art/rover_strip.png + art/rover_strip.json
-  python3 build.py --sheet out.png  -> also save the four views side by side
-  python3 build.py --scale 3        -> also save a 3x nearest-neighbour strip
+  python3 build.py                              -> art/rover_strip.png + art/rover_strip.json
+  python3 build.py --sheet art/hero_views.png   -> art/hero_strip.png + art/hero_strip.json
+  python3 build.py --scale 3                    -> also save a 3x nearest-neighbour strip
+
+Without --sheet it builds the voxel rover and also saves its four views as
+art/rover_views.png. With --sheet it takes the four views from a picture sheet
+instead (see view_sheet.py) and carves those.
 
 The JSON beside the PNG is the contract with the viewer: slice count, slice
 size, and the camera numbers the loop needs. A viewer that reads the count from
@@ -19,8 +23,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from carve import build, count_key_pixels, hull_extras, missing_voxels, thin_parts
-from voxel_rover import KEY, dune_rover, project
+from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
+from view_sheet import load_views, shrink_views
+from voxel_rover import KEY, Model, dune_rover, project
 
 ROOT = Path(__file__).resolve().parent
 ART = ROOT / "art"
@@ -58,27 +63,184 @@ def views_sheet(views: dict[str, np.ndarray], gap: int = 6) -> np.ndarray:
     return sheet
 
 
+def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
+    """Carved voxels whose strip pixel is black, which shows as a hole in the stack.
+
+    paint() gives a buried voxel the side view's colour; where the side view has
+    nothing at that spot the voxel would stay black, so the count is reported.
+    """
+    h = occ.shape[0]
+    black = np.zeros(occ.shape, dtype=bool)
+    for z in range(h):
+        band = strip.rgba[:, z * strip.slice_w : (z + 1) * strip.slice_w, :3]
+        black[z] = occ[z] & (band.max(axis=-1) == 0)
+    return int(black.sum())
+
+
+# The widest strip a game texture can be expected to hold. A sheet at photo
+# size carves into a strip far wider than this; it is built, then reported as
+# not usable, because a viewer cannot load it.
+MAX_STRIP_W = 16384
+
+# A drawn end-view pixel is lost when no side-view depth at its height keeps
+# it. Allow only a very small number of isolated mismatched pixels.
+MAX_OUTLINE_LOST_PIXELS = 4
+MAX_OUTLINE_LOST_SHARE = 0.02
+MAX_SIDE_LOST_SHARE = 0.02
+
+
+def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
+    """Side pixels at heights where neither end view shows any outline."""
+    side, front, back = (views[k] != 0 for k in ("side", "front", "back"))
+    if back.shape != front.shape:
+        raise ValueError("front and back views must be the same size")
+    agree = (front | back).any(axis=1)
+    return int((side & ~agree[:, None]).sum())
+
+
+def outline_pixels_lost(views: dict[str, np.ndarray]) -> dict[str, int]:
+    """Front and mirrored-back pixels that the side view cannot retain."""
+    side = views["side"] != 0
+    heights = side.any(axis=1)
+    return {
+        f"{name}_pixels_lost": int(((views[name] != 0) & ~heights[:, None]).sum())
+        for name in ("front", "back")
+    }
+
+
+def strip_problems(strip: Strip, checks: dict) -> list[str]:
+    """Sentences naming what makes a strip unusable. Empty means it is usable."""
+    problems = []
+    width = int(strip.rgba.shape[1])
+    if width > MAX_STRIP_W:
+        problems.append(
+            f"strip is {width} px wide, over the {MAX_STRIP_W} px a texture can hold: "
+            "shrink the sheet (fewer pixels tall) and build again"
+        )
+    if checks["key_pixels"] != 0:
+        problems.append(f"{checks['key_pixels']} strip pixels still show the key colour")
+    if checks["hollow_voxels"] != 0:
+        problems.append(f"{checks['hollow_voxels']} carved voxels have no colour and would show as holes")
+    lost = checks.get("side_pixels_lost", 0)
+    side_total = checks.get("side_pixels", 0)
+    if "side_pixels_lost" in checks and side_total and lost > side_total * MAX_SIDE_LOST_SHARE:
+        problems.append(
+            f"{lost} of {side_total} side-view pixels are cut away because the front and back views "
+            "disagree at those heights: the views are not of the same figure"
+        )
+    for name in ("front", "back"):
+        lost = checks.get(f"{name}_pixels_lost", 0)
+        total = int(checks.get(f"{name}_pixels", 0))
+        if f"{name}_pixels" in checks and total == 0:
+            problems.append(f"the {name} view is empty: the sheet has no {name} outline to carve")
+        if f"{name}_pixels_lost" in checks and total and lost > max(MAX_OUTLINE_LOST_PIXELS, total * MAX_OUTLINE_LOST_SHARE):
+            problems.append(
+                f"{lost} of {total} {name}-view outline pixels are cut away: the side view has no matching height"
+            )
+    if int((strip.rgba[..., 3] > 0).sum()) == 0:
+        problems.append("the carve is empty: the views do not overlap anywhere")
+    return problems
+
+
+def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
+    """Views in, packed strip and carved occupancy out.
+
+    A picture sheet has no voxel model behind it, so the carved occupancy is
+    the model: every voxel in it is a voxel the views asked for. A sheet with
+    no top view is carved from side, front and back only (see
+    carve.carve_three_views).
+    """
+    occ = carve(views) if "top" in views else carve_three_views(views)
+    # paint() reads the original back-view orientation, not the flipped copy
+    # used by the three-view carver, so its colour columns stay aligned.
+    painted_views = {**views, "back": views["back"][:, ::-1]} if "top" not in views else views
+    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), painted_views, occ)
+    return pack(rgb, occ), occ
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build the rover slice strip.")
-    ap.add_argument("--out", default=str(ART / "rover_strip.png"))
-    ap.add_argument("--json", default=str(ART / "rover_strip.json"))
+    ap = argparse.ArgumentParser(description="Build a slice strip.")
+    ap.add_argument("--out", default=None, help="strip PNG (default: art/<name>_strip.png)")
+    ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
-    ap.add_argument("--sheet", default=str(ART / "rover_views.png"))
+    ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
+    ap.add_argument("--height", type=int, default=64,
+                    help="cut a sheet's views down to this many pixels tall before carving (default 64)")
+    ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     args = ap.parse_args()
 
-    model = dune_rover()
-    views = project(model)
-    strip, occ = build(model)
+    # --sheet is always a picture to read. A missing or mistyped path is an
+    # error, never a place to write: it must never leave a stand-in picture
+    # where the person's own sheet should be. --views is where the rover's
+    # views are saved.
+    if args.sheet and not Path(args.sheet).is_file():
+        print(f"no sheet at {args.sheet}: give the path of a four-view picture that exists")
+        print("result    FAIL")
+        return 2
 
-    w, l, h = model.size
-    out = Path(args.out)
+    if args.sheet:
+        sheet_path = Path(args.sheet)
+        name = sheet_path.stem.removesuffix("_views") or "sheet"
+        try:
+            views = load_views(sheet_path)
+        except ValueError as err:
+            print(f"sheet refused: {err}")
+            print("result    FAIL")
+            return 1
+        # A sheet at photo size would carve into a strip thousands of pixels
+        # wide. The views are cut down to sprite size first, by the same factor
+        # for every view, so they still agree on length and width.
+        views = shrink_views(views, args.height)
+        # The strip's width is known from the views alone (slices x slice
+        # width). A sheet too big for a texture is refused here, before any
+        # carving, so no unusable strip picture is left behind as if it were
+        # a result.
+        too_wide = views["side"].shape[0] * views["front"].shape[1]
+        if too_wide > MAX_STRIP_W:
+            print(f"problem   strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
+                  "lower --height and build again")
+            print("result    FAIL")
+            return 1
+        strip, occ = strip_from_views(views)
+        h, l, w = occ.shape  # carve returns (height, length, width)
+        model = None
+        has_top = "top" in views
+    else:
+        name = "rover"
+        model = dune_rover()
+        views = project(model)
+        strip, occ = build(model)
+        w, l, h = model.size
+
+    out = Path(args.out) if args.out else ART / f"{name}_strip.png"
+    json_path = Path(args.json) if args.json else out.with_suffix(".json")
+    if out.exists() or json_path.exists():
+        # A sheet named hero_views.png writes art/hero_strip.png, the strip the
+        # Godot viewer reads. Say so, so replacing it is never a surprise.
+        print(f"replaces  existing {out if out.exists() else json_path}")
     save_png(strip.rgba, out)
     if args.scale > 1:
         save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)
-    save_png(views_sheet(views), Path(args.sheet))
+    if model is not None:
+        save_png(views_sheet(views), Path(args.views) if args.views else ART / "rover_views.png")
 
+    # missing_voxels and hull_extras compare the carve with a model that was
+    # built first. A sheet has no such model, so those two numbers are unknown
+    # (null), not zero. The three that need only the views are still measured.
+    checks = {
+        "missing_voxels": missing_voxels(model, occ) if model is not None else None,
+        "hull_extras": hull_extras(model, occ) if model is not None else None,
+        "thin_parts": thin_parts(occ),
+        "key_pixels": count_key_pixels(strip),
+        "hollow_voxels": hollow_voxels(strip, occ),
+        "side_pixels": int((views["side"] != 0).sum()),
+        "side_pixels_lost": side_pixels_lost(views),
+        "front_pixels": int((views["front"] != 0).sum()),
+        "back_pixels": int((views["back"] != 0).sum()),
+        **outline_pixels_lost(views),
+    }
     meta = {
-        "name": "rover",
+        "name": name,
         "count": strip.count,
         "slice_w": strip.slice_w,
         "slice_h": strip.slice_h,
@@ -86,25 +248,30 @@ def main() -> int:
         "strip_h": int(strip.rgba.shape[0]),
         "squash": 0.75,
         "spacing": 1.0,
-        "source": {"w": w, "l": l, "h": h},
-        "checks": {
-            "missing_voxels": missing_voxels(model, occ),
-            "hull_extras": hull_extras(model, occ),
-            "thin_parts": thin_parts(occ),
-            "key_pixels": count_key_pixels(strip),
-        },
+        "source": {"w": w, "l": l, "h": h, "sheet": args.sheet, "top_view": has_top if model is None else True,
+                   "height": args.height if model is None else None},
+        "checks": checks,
     }
-    Path(args.json).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     c = meta["checks"]
-    print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
-    print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
+    if model is not None:
+        print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
+        print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
+    else:
+        print(f"sheet     {args.sheet} ({'four views' if has_top else 'side, front and back only, no top view'})")
+        print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
-    print(f"views     {args.sheet}")
-    print(f"meta      {args.json}")
-    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']} (both want to be small / zero)")
-    ok = c["missing_voxels"] == 0 and c["key_pixels"] == 0 and meta["strip_w"] == strip.count * strip.slice_w
+    print(f"meta      {json_path}")
+    print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']}, "
+          f"side pixels lost {c['side_pixels_lost']} of {c['side_pixels']} (all want to be small / zero)")
+    if c["thin_parts"] > 0:
+        print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
+    ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w
+    for sentence in strip_problems(strip, c):
+        print(f"problem   {sentence}")
+        ok = False
     print("result    " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 

@@ -79,7 +79,12 @@ func load_texture(path: String) -> Texture2D:
 	## nearest-neighbour filtering so slices stay crisp.
 	var res: Texture2D = null
 	if ResourceLoader.exists(path):
-		res = load(path) as Texture2D
+		# A fresh clone has no .godot import yet. Skip load() then, because its
+		# missing-import error would be logged even though the byte decoder works.
+		if FileAccess.file_exists(path + ".import"):
+			var loaded_resource: Resource = load(path)
+			if loaded_resource is Texture2D:
+				res = loaded_resource
 	if res == null:
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.is_empty():
