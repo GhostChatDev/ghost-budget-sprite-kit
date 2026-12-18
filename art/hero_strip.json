@@ -1,22 +1,22 @@
 {
   "name": "hero",
-  "count": 32,
-  "slice_w": 15,
-  "slice_h": 10,
-  "strip_w": 480,
-  "strip_h": 10,
+  "count": 658,
+  "slice_w": 332,
+  "slice_h": 215,
+  "strip_w": 218456,
+  "strip_h": 215,
   "squash": 0.75,
   "spacing": 1.0,
   "source": {
-    "w": 15,
-    "l": 10,
-    "h": 32,
+    "w": 332,
+    "l": 215,
+    "h": 658,
     "sheet": "art/hero_views.png"
   },
   "checks": {
     "missing_voxels": null,
     "hull_extras": null,
-    "thin_parts": 63,
+    "thin_parts": 28898,
     "key_pixels": 0,
     "hollow_voxels": 0
   }
