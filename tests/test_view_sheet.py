@@ -219,10 +219,19 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
         assert (v != EMPTY).any(), name
     assert views["side"].shape[0] == views["front"].shape[0] == views["back"].shape[0]
     assert nearest_key_distance(views) > TOL
-    # and what build.py --sheet does with it
+    # and what build.py --sheet does with it. The sizes are taken from the
+    # sheet itself, not from a number written down here, so a sheet swapped
+    # for another one still gets checked. They fail if the views are cut in
+    # the wrong order or one is dropped.
     strip, occ = strip_from_sheet(sheet_path)
-    assert strip.count == occ.shape[0]
-    assert occ.shape == (32, 10, 15)  # height 32, length 10, width 15, as the views say
+    height = views["side"].shape[0]
+    length = views["side"].shape[1]
+    width = views["front"].shape[1]
+    assert views["top"].shape == (length, width)
+    assert views["back"].shape == (height, width)
+    assert strip.count == height == occ.shape[0]
+    assert occ.shape == (height, length, width)
+    assert strip.slice_w == width and strip.slice_h == length
     assert strip.rgba.shape == (strip.slice_h, strip.count * strip.slice_w, 4)
     assert int((strip.rgba[..., 3] > 0).sum()) > 0
     assert count_key_pixels(strip) == 0
