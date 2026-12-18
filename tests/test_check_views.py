@@ -120,6 +120,33 @@ def test_build_refuses_a_sheet_with_a_tall_side_view(tmp_path, monkeypatch, caps
     assert not out.exists()
 
 
+def test_a_back_view_drawn_twice_as_wide_is_named():
+    views = project(dune_rover())
+    views["back"] = np.repeat(views["back"], 2, axis=1)
+    problems = check_views(views)
+    assert any(p.startswith("the back view is 11 px wider than the front view") for p in problems)
+
+
+def test_a_3_px_mistake_is_refused_on_a_big_sheet_before_it_is_shrunk(tmp_path, monkeypatch, capsys):
+    import build
+    from PIL import Image
+
+    # the rover drawn 10x bigger, with the side view 3 px (not 30) too tall
+    big = {k: np.kron(v, np.ones((10, 10), dtype=v.dtype)) for k, v in project(dune_rover()).items()}
+    big["side"] = taller(big["side"], 3)
+    problems = check_views(views_from_sheet(sheet_from(big)))
+    assert problems and problems[0].startswith("the side view is 3 px too tall")
+    # and the command refuses it before it cuts the views down to 64 px
+    sheet = tmp_path / "big_views.png"
+    Image.fromarray(sheet_from(big), mode="RGB").save(sheet)
+    out = tmp_path / "big_strip.png"
+    monkeypatch.setattr(sys, "argv", ["build.py", "--sheet", str(sheet), "--out", str(out),
+                                      "--json", str(out.with_suffix(".json"))])
+    assert build.main() == 1
+    assert "the side view is 3 px too tall" in capsys.readouterr().out
+    assert not out.exists()
+
+
 def test_the_real_hero_sheet_agrees_after_it_is_cut_to_sprite_size():
     views = shrink_views(load_views(Path(__file__).resolve().parent.parent / "art" / "hero_views.png"), 64)
     assert check_views(views) == []

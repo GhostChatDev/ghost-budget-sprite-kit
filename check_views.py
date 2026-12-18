@@ -32,6 +32,8 @@ MIN_FEATURE_PIXELS = 4
 MAX_FEATURE_SHARE = 0.25
 # More colours than this in a standing view means a painted picture: skip the feature check.
 MAX_PALETTE = 32
+# Front and back may differ in width by this share (arms, a cape) before it is a scale error.
+MAX_WIDTH_SHARE = 0.2
 # A facing call needs the flipped reading to be clearly better, not just a hair.
 FACING_MARGIN = 0.2
 STANDING = ("side", "front", "back")
@@ -82,8 +84,13 @@ def check_views(views: dict[str, np.ndarray], *, max_spread: int = MAX_SPREAD) -
         return ["the sheet needs a side, a front and a back view to be checked"]
 
     rows = {k: _span(masks[k], 0) for k in standing}
+    # Height is judged in plain pixels at any size, so a 3 px mistake is refused on a photo-size
+    # sheet too. Where the feet stand and where a part sits are judged against the figure's
+    # height (MAX_SPREAD px per 64 px): a photo is never drawn to the pixel, a sprite is.
+    tall = max(rows[k][1] - rows[k][0] + 1 for k in standing)
+    loose = max(max_spread, round(max_spread * tall / 64))
     # ground line: the lowest drawn row must be the same in every standing view
-    for k in _outliers({k: float(rows[k][1]) for k in standing}, max_spread):
+    for k in _outliers({k: float(rows[k][1]) for k in standing}, loose):
         mid = float(np.median([rows[o][1] for o in standing]))
         gap = rows[k][1] - mid
         problems.append(
@@ -102,9 +109,20 @@ def check_views(views: dict[str, np.ndarray], *, max_spread: int = MAX_SPREAD) -
             f"redraw it at the same scale as the others"
         )
 
+    # width: the back is the front seen from behind, so it is about as wide
+    widths = {k: _span(masks[k], 1) for k in ("front", "back")}
+    front_w = widths["front"][1] - widths["front"][0] + 1
+    back_w = widths["back"][1] - widths["back"][0] + 1
+    if abs(front_w - back_w) > max(max_spread, MAX_WIDTH_SHARE * front_w):
+        wider = "back" if back_w > front_w else "front"
+        problems.append(
+            f"the {wider} view is {abs(front_w - back_w)} px wider than the {'front' if wider == 'back' else 'back'} view "
+            f"({max(front_w, back_w)} px against {min(front_w, back_w)} px): redraw it at the same scale"
+        )
+
     problems += _top_problems(masks, rows, max_spread)
     problems += _facing_problems(masks, standing)
-    problems += _feature_problems(views, masks, rows, standing, max_spread)
+    problems += _feature_problems(views, masks, rows, standing, loose)
     return problems
 
 

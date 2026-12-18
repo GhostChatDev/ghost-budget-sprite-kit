@@ -191,14 +191,15 @@ def main() -> int:
         # A sheet at photo size would carve into a strip thousands of pixels
         # wide. The views are cut down to sprite size first, by the same factor
         # for every view, so they still agree on length and width.
-        views = shrink_views(views, args.height)
-        # A sheet whose views disagree is refused here, before any carving.
+        # A sheet whose views disagree is refused here, before any carving. It is
+        # checked at full size: shrinking first rounds a small mistake away.
         disagree = check_views(views)
         if disagree:
             for sentence in disagree:
                 print(f"sheet refused: {sentence}")
             print("result    FAIL")
             return 1
+        views = shrink_views(views, args.height)
         # The strip's width is known from the views alone (slices x slice
         # width). A sheet too big for a texture is refused here, before any
         # carving, so no unusable strip picture is left behind as if it were
