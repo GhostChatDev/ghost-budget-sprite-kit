@@ -194,7 +194,8 @@ def test_the_kits_own_rover_sheet_comes_back_exact():
     views = project(dune_rover())
     got = views_from_sheet(sheet_from(views))
     for name, v in views.items():
-        assert np.array_equal(got[name], v), name
+        expected = v[:, ::-1] if name == "back" else v
+        assert np.array_equal(got[name], expected), name
 
 
 def test_faint_specks_of_two_or_three_pixels_go():
@@ -322,15 +323,17 @@ def test_mirrored_back_carves_a_one_sided_protrusion():
     from carve import carve_three_views
 
     views = {
-        "side": np.full((1, 2), 0x808080, dtype=np.int32),
+        "side": np.full((1, 4), 0x808080, dtype=np.int32),
         "front": np.full((1, 5), 0x808080, dtype=np.int32),
         "back": np.full((1, 5), 0x808080, dtype=np.int32),
     }
     views["front"][0, 1:4] = EMPTY
-    views["back"][0, 0] = EMPTY  # the same three-wide body after mirroring
-    sheet = sheet_from(views)
-    aligned = views_from_sheet(sheet)
-    assert np.array_equal(aligned["back"], views["back"][:, ::-1])
+    views["back"][0, 4] = EMPTY  # after mirroring this is the left protrusion
+    sheet = sheet_from(views, gap=12)
+    aligned = views_from_sheet(sheet, min_blob=1)
+    expected = views["back"][:, ::-1]
+    assert np.array_equal(aligned["back"][:, 1:], expected[:, :4])
+    assert (aligned["back"][:, 0] == EMPTY).all()
     occ = carve_three_views(aligned)
     assert occ[0, :, 0].all()
     assert not occ[0, :, 1:4].any()

@@ -57,15 +57,12 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     """The occupancy a set of four views describes. Shape (H, L, W), z = 0 at ground.
 
     A voxel is solid only if the top view covers its footprint AND the side view
-    covers its length at that height AND both the front and back views cover its
-    width at that height. Each view is a set of shadows of the solid; the object
-    must lie in all four, so their intersection is the tightest guess available
-    from those four look directions, and no closer look is needed.
+    covers its length at that height AND either end view covers its width at
+    that height. Front and mirrored back are one outline: a cape or sword shown
+    by only one of them must not be erased by the other. Each view is a shadow
+    of the solid, so their intersection is the tightest guess available.
     """
     top, side, front, back = (_solid(views[k]) for k in ("top", "side", "front", "back"))
-    # The back view looks from the opposite direction: its left is the model's
-    # right. Match it to the front's x axis before comparing any columns.
-    back = back[:, ::-1]
     h, l = side.shape
     w = front.shape[1]
     if top.shape != (l, w) or back.shape != (h, w):
@@ -76,7 +73,7 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     for z in range(h):
         row = h - 1 - z  # ground slice is the bottom row of a side view
         along = side[row][:, None]  # how far back the object reaches at this height
-        across = (front[row] & back[row])[None, :]  # how wide, agreed by both ends
+        across = (front[row] | back[row])[None, :]  # either end keeps its own outline
         occ[z] = top & along & across
     return occ
 

@@ -274,7 +274,8 @@ def test_views_that_disagree_lose_side_pixels_and_the_build_reports_it(tmp_path)
 
     cut = {k: v.copy() for k, v in views.items()}
     rows = cut["front"].shape[0]
-    cut["front"][rows // 2 :] = EMPTY  # the front photo shows only the upper half
+    cut["front"][rows // 2 :] = EMPTY  # neither end shows the lower half
+    cut["back"][rows // 2 :] = EMPTY
     assert build.side_pixels_lost(cut) > good["side_pixels"] * build.MAX_SIDE_LOST_SHARE
     bad_strip, _ = build.strip_from_views(cut)
     problems = build.strip_problems(bad_strip, {**good, "side_pixels_lost": build.side_pixels_lost(cut)})
@@ -301,11 +302,15 @@ def test_front_and_back_outline_loss_are_enforced():
         "front": np.ones((3, 4), dtype=np.int32),
         "back": np.ones((3, 4), dtype=np.int32),
     }
-    views["side"][0] = EMPTY
-    views["front"][0] = 0x808080
-    views["back"][0] = 0x808080
+    views["side"][-1] = EMPTY
+    views["front"][-1] = 0x808080
+    views["back"][-1] = 0x808080
     strip, _ = build.strip_from_views(views)
-    checks = {"key_pixels": 0, "hollow_voxels": 0, **build.outline_pixels_lost(views)}
+    print("LOSSES", build.outline_pixels_lost(views))
+    checks = {"key_pixels": 0, "hollow_voxels": 0,
+              "front_pixels": int((views["front"] != EMPTY).sum()),
+              "back_pixels": int((views["back"] != EMPTY).sum()),
+              **build.outline_pixels_lost(views)}
     problems = build.strip_problems(strip, checks)
     assert any("front-view" in sentence for sentence in problems)
     assert any("back-view" in sentence for sentence in problems)

@@ -265,7 +265,9 @@ def views_from_sheet(
     views = {
         "side": picture(top_row, bottom_row, standing[0][2] + pad, standing[0][3] + pad),
         "front": end_view(standing[1]),
-        "back": end_view(standing[2]),
+        # A drawn sheet shows the back looking the other way. Flip it once,
+        # here, so its columns use the same left-to-right axis as the front.
+        "back": end_view(standing[2])[:, ::-1],
     }
     if has_top:
         views = {"top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad), **views}

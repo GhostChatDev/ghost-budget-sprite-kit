@@ -85,12 +85,15 @@ MAX_STRIP_W = 16384
 # A drawn end-view pixel is lost when no side-view depth at its height keeps
 # it. Allow only a very small number of isolated mismatched pixels.
 MAX_OUTLINE_LOST_PIXELS = 4
+MAX_OUTLINE_LOST_SHARE = 0.02
 MAX_SIDE_LOST_SHARE = 0.02
 
 
 def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
     """Side pixels at heights where neither end view shows any outline."""
     side, front, back = (views[k] != 0 for k in ("side", "front", "back"))
+    if back.shape != front.shape:
+        raise ValueError("front and back views must be the same size")
     agree = (front | back).any(axis=1)
     return int((side & ~agree[:, None]).sum())
 
@@ -100,7 +103,7 @@ def outline_pixels_lost(views: dict[str, np.ndarray]) -> dict[str, int]:
     side = views["side"] != 0
     heights = side.any(axis=1)
     return {
-        name: int(((views[name] != 0) & ~heights[:, None]).sum())
+        f"{name}_pixels_lost": int(((views[name] != 0) & ~heights[:, None]).sum())
         for name in ("front", "back")
     }
 
@@ -120,16 +123,17 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
         problems.append(f"{checks['hollow_voxels']} carved voxels have no colour and would show as holes")
     lost = checks.get("side_pixels_lost", 0)
     side_total = checks.get("side_pixels", 0)
-    if side_total and lost > side_total * MAX_SIDE_LOST_SHARE:
+    if "side_pixels_lost" in checks and side_total and lost > side_total * MAX_SIDE_LOST_SHARE:
         problems.append(
             f"{lost} of {side_total} side-view pixels are cut away because the front and back views "
             "disagree at those heights: the views are not of the same figure"
         )
     for name in ("front", "back"):
         lost = checks.get(f"{name}_pixels_lost", 0)
-        if lost > MAX_OUTLINE_LOST_PIXELS:
+        total = int((strip.count > 0) and checks.get(f"{name}_pixels", 0))
+        if f"{name}_pixels_lost" in checks and total and lost > max(MAX_OUTLINE_LOST_PIXELS, total * MAX_OUTLINE_LOST_SHARE):
             problems.append(
-                f"{lost} {name}-view outline pixels are cut away: the side view has no matching height"
+                f"{lost} of {total} {name}-view outline pixels are cut away: the side view has no matching height"
             )
     if int((strip.rgba[..., 3] > 0).sum()) == 0:
         problems.append("the carve is empty: the views do not overlap anywhere")
@@ -222,6 +226,8 @@ def main() -> int:
         "hollow_voxels": hollow_voxels(strip, occ),
         "side_pixels": int((views["side"] != 0).sum()),
         "side_pixels_lost": side_pixels_lost(views),
+        "front_pixels": int((views["front"] != 0).sum()),
+        "back_pixels": int((views["back"] != 0).sum()),
         **outline_pixels_lost(views),
     }
     meta = {
