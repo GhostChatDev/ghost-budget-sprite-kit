@@ -237,7 +237,7 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     # The full sheet is bigger than a texture can hold, so build.py refuses
     # it. The strip is therefore checked on the same real views thinned by a
     # whole step until the strip fits; the sizes still come from the views.
-    from build import MAX_STRIP_W
+    from build import MAX_STRIP_W, strip_from_views
 
     step = max(1, int(np.ceil(np.sqrt(views["side"].shape[0] * views["front"].shape[1] / MAX_STRIP_W))))
     views = {name: v[::step, ::step] for name, v in views.items()}
