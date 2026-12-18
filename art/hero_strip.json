@@ -18,7 +18,7 @@
   "checks": {
     "missing_voxels": null,
     "hull_extras": null,
-    "thin_parts": 550,
+    "thin_parts": 511,
     "key_pixels": 0,
     "hollow_voxels": 0,
     "side_pixels": 769,

@@ -316,6 +316,43 @@ def test_front_and_back_outline_loss_are_enforced():
     checks.pop("front_pixels_lost")
     checks.pop("back_pixels_lost")
     assert not any("outline pixels" in sentence for sentence in build.strip_problems(strip, checks))
+    assert any("front view is empty" in sentence for sentence in build.strip_problems(
+        strip, {**checks, "front_pixels": 0, "back_pixels": 1}))
+
+
+def test_cli_rejects_an_erased_front_view(tmp_path, monkeypatch):
+    """The real build command refuses a sheet with no front outline."""
+    import build
+
+    sheet = tmp_path / "erased_views.png"
+    Image.fromarray(sheet_from(project(step_model())), mode="RGB").save(sheet)
+    real_load_views = build.load_views
+
+    def erase_front(path):
+        views = real_load_views(path)
+        views["front"][:] = EMPTY
+        return views
+
+    monkeypatch.setattr(build, "load_views", erase_front)
+    out = tmp_path / "erased_strip.png"
+    monkeypatch.setattr(sys, "argv", ["build.py", "--sheet", str(sheet), "--out", str(out),
+                                     "--json", str(out.with_suffix(".json"))])
+    assert build.main() == 1
+
+
+def test_build_path_carves_a_one_sided_protrusion():
+    import build
+
+    views = {
+        "side": np.full((3, 4), 0x808080, dtype=np.int32),
+        "front": np.full((3, 5), 0x808080, dtype=np.int32),
+        "back": np.full((3, 5), 0x808080, dtype=np.int32),
+    }
+    views["front"][-1, :4] = EMPTY
+    views["back"][-1, 1:] = EMPTY  # as drawn; only the mirrored right edge remains
+    _, occ = build.strip_from_views(views)
+    assert occ[0, :, 4].all()
+    assert not occ[0, :, :4].any()
 
 
 def test_a_strip_too_wide_for_a_texture_is_reported_as_a_problem():

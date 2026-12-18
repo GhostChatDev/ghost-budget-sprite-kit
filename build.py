@@ -130,7 +130,9 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
         )
     for name in ("front", "back"):
         lost = checks.get(f"{name}_pixels_lost", 0)
-        total = int((strip.count > 0) and checks.get(f"{name}_pixels", 0))
+        total = int(checks.get(f"{name}_pixels", 0))
+        if f"{name}_pixels" in checks and total == 0:
+            problems.append(f"the {name} view is empty: the sheet has no {name} outline to carve")
         if f"{name}_pixels_lost" in checks and total and lost > max(MAX_OUTLINE_LOST_PIXELS, total * MAX_OUTLINE_LOST_SHARE):
             problems.append(
                 f"{lost} of {total} {name}-view outline pixels are cut away: the side view has no matching height"
@@ -148,9 +150,11 @@ def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
     no top view is carved from side, front and back only (see
     carve.carve_three_views).
     """
-    occ = (carve(views) if "top" in views else
-           carve_three_views({**views, "back": views["back"][:, ::-1]}))
-    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
+    occ = carve(views) if "top" in views else carve_three_views(views)
+    # paint() reads the original back-view orientation, not the flipped copy
+    # used by the three-view carver, so its colour columns stay aligned.
+    painted_views = {**views, "back": views["back"][:, ::-1]} if "top" not in views else views
+    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), painted_views, occ)
     return pack(rgb, occ), occ
 
 

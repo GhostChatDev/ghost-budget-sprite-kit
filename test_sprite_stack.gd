@@ -101,8 +101,12 @@ func run_checks() -> void:
 	root.add_child(main)
 	var stack: Node = main.get_node("stack")
 	ok(stack.loaded, "the viewer loaded the strip (%s)" % stack.load_error)
-	expected_slices = stack.count
-	ok(stack.count > 0, "strip JSON gives the viewer a positive slice count (%d)" % stack.count)
+	var metadata = JSON.parse_string(FileAccess.get_file_as_string("res://art/hero_strip.json"))
+	var expected_from_json: int = -1
+	if metadata is Dictionary:
+		expected_from_json = int(metadata.get("count", -1))
+	ok(expected_from_json > 0, "hero strip JSON has a positive slice count (%d)" % expected_from_json)
+	ok(stack.count == expected_from_json, "viewer count matches hero strip JSON (%d)" % expected_from_json)
 	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
 		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
 	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,

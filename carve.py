@@ -63,6 +63,7 @@ def carve(views: dict[str, np.ndarray]) -> np.ndarray:
     of the solid, so their intersection is the tightest guess available.
     """
     top, side, front, back = (_solid(views[k]) for k in ("top", "side", "front", "back"))
+    back = back[:, ::-1]  # the back view looks the other way; align it with the front
     h, l = side.shape
     w = front.shape[1]
     if top.shape != (l, w) or back.shape != (h, w):
@@ -93,7 +94,7 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
         raise ValueError(f"carve_three_views needs side, front and back views, missing: {sorted(missing)}")
     side, front, back = (_solid(views[k]) for k in ("side", "front", "back"))
     # This API takes the back as drawn, looking the other way. Align it with
-    # the front before carving; load_views callers reverse their aligned back.
+    # the front before carving; every caller passes the view as loaded.
     back = back[:, ::-1]
     h, l = side.shape
     w = front.shape[1]
