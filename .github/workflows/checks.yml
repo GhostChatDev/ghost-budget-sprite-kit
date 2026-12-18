@@ -6,6 +6,7 @@ env:
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -41,6 +42,6 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           echo "GODOT=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: import assets
-        run: "$GODOT --headless --path . --import || true"
+        run: "$GODOT --headless --path . --import --quit"
       - name: slice maths + strip contract
         run: "$GODOT --headless --path . --script res://test_sprite_stack.gd"
