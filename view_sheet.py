@@ -254,7 +254,13 @@ def views_from_sheet(
     def end_view(crop: tuple[int, int, int, int]) -> np.ndarray:
         x0, x1 = crop[2] + pad, crop[3] + pad
         left = (width_ends - (x1 - x0)) // 2
-        return picture(top_row, bottom_row, x0 - left, x0 - left + width_ends)
+        view = picture(top_row, bottom_row, x0 - left, x0 - left + width_ends)
+        # The window can reach past the gap into the neighbouring figure when
+        # the two end views differ in width by more than the gap. Only the
+        # view's own columns are kept; the columns added beside it stay empty.
+        view[:, :left] = EMPTY
+        view[:, left + (x1 - x0) :] = EMPTY
+        return view
 
     views = {
         "side": picture(top_row, bottom_row, standing[0][2] + pad, standing[0][3] + pad),

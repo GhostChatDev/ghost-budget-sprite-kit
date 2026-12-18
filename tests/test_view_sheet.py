@@ -265,6 +265,21 @@ def test_three_views_are_taken_as_they_are_and_nothing_is_made_up():
         views_from_sheet(sheet_from({"side": views["side"], "front": views["front"]}))
 
 
+def test_a_narrower_end_view_never_takes_pixels_from_its_neighbour():
+    # The back figure is 30 columns narrower than the front one and the gap
+    # between figures is 4 columns, so the window that centres the back view
+    # reaches into the front figure. The back view must still hold only its
+    # own ten columns.
+    wide = Model(rgb=np.full((5, 6, 40), 0xC9A06A, dtype=np.int32))
+    views = project(wide)
+    views["back"] = views["back"][:, 15:25].copy()
+    got = views_from_sheet(sheet_from(views, gap=4))
+    assert got["back"].shape == views["front"].shape
+    filled = np.flatnonzero((got["back"] != EMPTY).any(axis=0))
+    assert filled.tolist() == list(range(15, 25))
+    assert np.array_equal(got["back"][:, 15:25], views["back"])
+
+
 def test_shrinking_keeps_the_views_in_proportion():
     from view_sheet import shrink_views
 
