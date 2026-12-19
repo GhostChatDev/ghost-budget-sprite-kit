@@ -49,8 +49,15 @@ jobs:
         run: "$GODOT --headless --path . --script res://tests/smoke.gd"
       - name: point Godot at the runner's Java SDK (Android preset)
         run: |
-          "$GODOT --headless --path . --quit --editor >/dev/null 2>&1" || true
-          CFG=$(ls ~/.config/godot/editor_settings-*.tres | head -1)
+          "$GODOT" --headless --path . --editor --quit >/dev/null 2>&1 || true
+          CFG=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -1)
+          if [ -z "$CFG" ]; then
+            # No settings file yet: create the minimal one Godot reads.
+            V=${GODOT_VERSION%.*}
+            CFG=~/.config/godot/editor_settings-$V.tres
+            mkdir -p ~/.config/godot
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$CFG"
+          fi
           python3 - "$CFG" <<'PY'
           import sys
           p = sys.argv[1]
