@@ -47,7 +47,10 @@ func load_strip() -> void:
 	loaded = false
 	# An exported build remaps the PNG to a .ctex, so the raw path is gone from
 	# the pack; ResourceLoader still knows it. Either one counts as "there".
-	if not FileAccess.file_exists(strip_path) and not ResourceLoader.exists(strip_path):
+	# In the editor a cached import can outlive a deleted source PNG, so there
+	# the file on disk must really exist or the smoke test misses a lost strip.
+	var in_pack := ResourceLoader.exists(strip_path) and OS.has_feature("template")
+	if not FileAccess.file_exists(strip_path) and not in_pack:
 		load_error = "no strip at %s" % strip_path
 		push_error(load_error)
 		return
