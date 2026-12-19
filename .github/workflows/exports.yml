@@ -1,0 +1,101 @@
+name: exports
+
+# B6: the scene smoke test runs FIRST, then every export preset must export.
+# Godot here matches the templates: 4.7.2 (the editor that exports them).
+
+env:
+  GIT_DEFAULT_HASH: sha256
+  GODOT_VERSION: 4.7.2
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: exports-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-and-export:
+    name: smoke test + all presets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet numpy pillow
+      - name: build the strips the viewer reads
+        run: python3 build.py
+      - name: install godot + export templates
+        run: |
+          V=$GODOT_VERSION
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x "/tmp/godot/Godot_v$V-stable_linux.x86_64"
+          echo "GODOT=/tmp/godot/Godot_v$V-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/$V.stable
+          rm /tmp/templates.tpz /tmp/godot.zip
+      - name: import assets
+        run: "$GODOT --headless --path . --import --quit"
+      - name: scene smoke test (first)
+        # A normal headless scene run, not --script: runtime script errors in
+        # any scene fail the run with a non-zero exit.
+        run: "$GODOT --headless --path . res://tests/smoke.tscn"
+      - name: point Godot at the runner's Java SDK (Android preset)
+        run: |
+          "$GODOT" --headless --path . --editor --quit >/dev/null 2>&1 || true
+          CFG=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -1)
+          if [ -z "$CFG" ]; then
+            # No settings file yet: create the minimal one Godot reads.
+            V=${GODOT_VERSION%.*}
+            CFG=~/.config/godot/editor_settings-$V.tres
+            mkdir -p ~/.config/godot
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$CFG"
+          fi
+          python3 - "$CFG" <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          key = 'export/android/java_sdk_path'
+          if key + ' = ""' in s:
+              import os
+              s = s.replace(key + ' = ""', key + ' = "%s"' % os.environ['JAVA_HOME'])
+          elif key not in s:
+              import os
+              s += '\n%s = "%s"\n' % (key, os.environ['JAVA_HOME'])
+          open(p, 'w').write(s)
+          PY
+      - name: export every preset
+        run: |
+          set -e
+          mkdir -p build/linux build/windows build/macos build/android build/ios build/web
+          "$GODOT" --headless --path . --export-release Linux
+          "$GODOT" --headless --path . --export-release Windows
+          "$GODOT" --headless --path . --export-release macOS
+          # Android: debug-signed with Godot's own auto-generated debug keystore.
+          # A store release needs the owner's keystore, never committed here.
+          "$GODOT" --headless --path . --export-debug Android build/android/kit.apk
+          "$GODOT" --headless --path . --export-release iOS
+          "$GODOT" --headless --path . --export-release Web
+          test -s build/linux/kit.x86_64
+          test -s build/windows/kit.exe
+          test -s build/macos/kit.zip
+          test -s build/android/kit.apk
+          test -s build/ios/kit.pck
+          test -s build/web/index.wasm
+          echo "ALL PRESETS EXPORTED"
+      - name: web build on a phone (no sideways scroll)
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          (cd build/web && python3 -m http.server 3000 &)
+          sleep 2
+          node tests/web_phone_check.js

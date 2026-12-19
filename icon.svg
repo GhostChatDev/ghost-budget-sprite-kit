@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- slicelab icon: a stack of slices lifting into a solid, drawn in code -->
+  <rect width="128" height="128" fill="#171a24"/>
+  <g>
+    <ellipse cx="64" cy="96" rx="40" ry="12" fill="#2a3040"/>
+    <ellipse cx="64" cy="84" rx="40" ry="12" fill="#3a4258"/>
+    <ellipse cx="64" cy="72" rx="40" ry="12" fill="#4c5670"/>
+    <ellipse cx="64" cy="60" rx="40" ry="12" fill="#63708e"/>
+    <ellipse cx="64" cy="48" rx="40" ry="12" fill="#7f8db0"/>
+    <ellipse cx="64" cy="36" rx="40" ry="12" fill="#a8b6d8"/>
+    <ellipse cx="64" cy="36" rx="24" ry="7" fill="#d9e0f2"/>
+  </g>
+</svg>
