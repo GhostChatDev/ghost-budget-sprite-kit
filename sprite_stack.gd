@@ -22,6 +22,7 @@ const METRICS := {
                                          # (not "scale": Node2D already owns that name)
 @export var turn_speed: float = 1.1      # radians a second when auto-spinning
 @export var spin: bool = true
+@export var handle_input: bool = true    # false when a character drives the stack
 @export var idle_frames: int = 3         # length of the idle loop, in frames
 var strip: Texture2D = null
 var count: int = 0
@@ -184,6 +185,9 @@ func _draw() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	## Keyboard, controller and touch all turn the stack. All three work from the
 	## first build, so no device is a second-class citizen.
+	## A game scene turns handle_input off and drives the turn from its own character.
+	if not handle_input:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
 		if key == KEY_LEFT:

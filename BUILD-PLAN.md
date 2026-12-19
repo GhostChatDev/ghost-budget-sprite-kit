@@ -188,7 +188,7 @@ small, ours, and honest.
 | B2 view checks | planned | not started |
 | B3 one palette | planned | not started |
 | B4 kill the blink | planned | not started |
-| B5 in a game | planned | not started |
+| B5 in a game | built | `godot --headless --path . --script res://test_game.gd` -> `GAME: PASS (20 checks, 0 failed)`; `godot --headless --path . res://game.tscn --quit-after 120` runs 120 frames, no error. Not in CI yet (workflow file is locked). |
 | B6 exports | planned | not started |
 | B7 as a service | planned | not started |
 
