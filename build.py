@@ -25,6 +25,7 @@ from PIL import Image
 
 from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
 from check_views import check_views
+from hero_model import estimated_hero
 from palette import one_palette
 from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
@@ -172,6 +173,8 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
     ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
+    ap.add_argument("--compare-hero-estimate", action="store_true",
+                    help="compare a sheet to the hand-shaped hero estimate (32x21x64 only)")
     ap.add_argument("--height", type=int, default=64,
                     help="cut a sheet's views down to this many pixels tall before carving (default 64)")
     ap.add_argument("--colours", type=int, default=None,
@@ -180,6 +183,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.colours is not None and not 1 <= args.colours <= 256:
         ap.error("--colours must be between 1 and 256")
+    if args.compare_hero_estimate and not args.sheet:
+        ap.error("--compare-hero-estimate requires --sheet")
 
     # --sheet is always a picture to read. A missing or mistyped path is an
     # error, never a place to write: it must never leave a stand-in picture
@@ -232,6 +237,20 @@ def main() -> int:
         strip, occ = build(model) if args.colours is None else strip_from_views(views, colours=args.colours)
         w, l, h = model.size
 
+    estimate_checks = None
+    if args.compare_hero_estimate:
+        estimate = estimated_hero()
+        if estimate.solid.shape != occ.shape:
+            print(f"problem   hero estimate is {estimate.size}; sheet is {(w, l, h)}")
+            print("result    FAIL")
+            return 1
+        estimate_checks = {
+            "kind": "hand-shaped estimate, not ground truth",
+            "model_voxels": int(estimate.solid.sum()),
+            "model_voxels_outside_carve": missing_voxels(estimate, occ),
+            "carved_voxels_outside_model": hull_extras(estimate, occ),
+        }
+
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
     json_path = Path(args.json) if args.json else out.with_suffix(".json")
     if out.exists() or json_path.exists():
@@ -275,6 +294,8 @@ def main() -> int:
                    "height": args.height if model is None else None},
         "checks": checks,
     }
+    if estimate_checks is not None:
+        meta["hero_estimate_comparison"] = estimate_checks
     json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     c = meta["checks"]
@@ -284,6 +305,11 @@ def main() -> int:
     else:
         print(f"sheet     {args.sheet} ({'four views' if has_top else 'side, front and back only, no top view'})")
         print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
+    if estimate_checks is not None:
+        print(f"estimate  {estimate_checks['model_voxels']} model voxels; "
+              f"{estimate_checks['model_voxels_outside_carve']} outside the carve; "
+              f"{estimate_checks['carved_voxels_outside_model']} carved voxels outside the estimate "
+              "(estimate, not ground truth)")
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
     print(f"meta      {json_path}")
