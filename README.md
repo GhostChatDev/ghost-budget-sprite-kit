@@ -34,7 +34,7 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 | `check_views.py` | Checks the four views agree before carving, one sentence per problem (B2) |
 | `build.py` | Writes the strip PNG + `.json` for the rover, or for a sheet with `--sheet`; prints the measurements; runs the thin-part repair (B4) |
 | `server.py` | A small upload server: a four-view sheet in, a zip with the strip and its JSON out. Refuses files over 2 MB and pictures over 4 million pixels (B7) |
-| `tests/` | 83 pytest checks (carve, view sheets, view checks, repair, sheet build, server, pixel limit) plus the Godot smoke scene |
+| `tests/` | 84 pytest checks (carve, view sheets, view checks, repair, sheet build, server, pixel limit) plus the Godot smoke scene |
 | `sprite_stack.gd` | The Godot 4 viewer: pure `draw_plan()` maths plus `_draw()`, and the idle shift |
 | `main.gd`, `main.tscn` | A scene with a floor grid and a read-out of the strip's numbers |
 | `character.gd`, `game.gd`, `game.tscn` | A walk-and-turn character made of one stack, in a small game scene (B5) |
@@ -55,9 +55,9 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 python3 -m pip install numpy pillow                       # once
 python3 build.py --scale 3                                # model -> art/
 python3 build.py --sheet art/hero_views.png               # hero sheet -> art/hero_strip.*
-python3 -m pytest tests -q                                # 83 passed
+python3 -m pytest tests -q                                # 84 passed
 godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS (17 checks)
-godot --headless --path . --script res://test_game.gd           # GAME: PASS (24 checks)
+godot --headless --path . --script res://test_game.gd           # GAME: PASS (25 checks)
 godot --path .                                            # open the viewer
 godot --path . res://game.tscn                            # open the walk-and-turn scene
 python3 server.py                                         # upload page at http://127.0.0.1:8000
