@@ -66,6 +66,19 @@ def test_the_pixel_limit_is_checked_before_the_sheet_is_loaded(monkeypatch):
         server.sheet_bytes_to_zip(data, "big.png")
 
 
+def test_a_picture_over_pillows_own_bomb_guard_gets_our_sentence(monkeypatch):
+    # Pillow refuses (DecompressionBombError) above twice its own limit. Lower that
+    # limit so a small test picture trips the same guard a 12000 x 12000 one would.
+    data = flat_png(3000, 3000)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1_000_000)  # error above 2 million
+    with pytest.raises(SheetError) as caught:
+        check_pixel_limit(data)
+    text = str(caught.value)
+    assert "far too large" in text and "9 million pixels" in text
+    assert "limit is 4 million" in text and "Export a smaller picture" in text
+    assert "DecompressionBomb" not in text and "exceeds limit" not in text
+
+
 def test_a_picture_just_under_the_limit_passes_the_check():
     check_pixel_limit(flat_png(2000, MAX_PIXELS // 2000))  # exactly the limit
     with pytest.raises(SheetError):

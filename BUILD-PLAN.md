@@ -188,7 +188,7 @@ small, ours, and honest.
 | B2 view checks | done | `check_views.py`; `tests/test_check_views.py` (a side view 3 px too tall is refused with a sentence) |
 | B3 one palette | open | PR #5 is still open and not merged: `one_palette` is not on main |
 | B4 kill the blink | done | repair pass in `build.py`; `tests/test_repair.py`. The rover still builds with `thin 6`: the repair refuses voxels the four views do not all support, so `thin 0` was not reached |
-| B5 in a game | done (PR #7, now PR #10) | `godot --headless --path . --script res://test_game.gd` -> `GAME: PASS (24 checks, 0 failed)`: 120 frames run, idle shifts by one slice and never wraps (feet stay below the head), a touch drag turns once. Not in CI: `test_game.gd` is run by hand |
+| B5 in a game | done (PR #7, now PR #10) | `godot --headless --path . --script res://test_game.gd` -> `GAME: PASS (25 checks, 0 failed)`: 120 frames run, idle squeezes the body by one more slice each frame, never wraps, and slot 0 keeps the feet slice (feet stay below the head), a touch drag turns once. Not in CI: `test_game.gd` is run by hand |
 | B6 exports | done | all 6 presets exported (Godot 4.7.2): Linux/Windows/macOS/iOS/Web release exit 0, Android debug exit 0 (debug keystore); smoke run (`godot --headless . res://tests/smoke.tscn`) -> `SMOKE: PASS`, and fails on a deleted strip or a runtime script error (hostile-tested); web build at 390x844 and rotated 844x390: scrollWidth = innerWidth both ways, mouse drag turns the stack, 0 console errors; `exports.yml` runs the smoke test first and checks the web build at phone width in Chromium; Android is debug-signed by design (release needs the owner's keystore) |
 | B7 as a service | done | `server.py` + `tests/test_server.py`: real HTTP tests upload `art/rover_views.png` and the zip's JSON says 16 slices of 11x14; a 4 MB upload is refused with a clear sentence (limit 2 MB); a picture over 4 million pixels is refused from its header before any pixel is decoded (`tests/test_server_pixels.py`, 5 tests); a misaligned sheet returns HTTP 400 with "the side view is 3 px too tall", never a 500; `tests/test_server.py` 6 passed |
 
@@ -197,11 +197,11 @@ Every row above was re-run from a clean unzip of the delivered zip, not from the
 ```
 python3 build.py        -> result PASS, exit 0   (model 11x14x16, 804 solid voxels;
                                                   strip 16 slices of 11x14 = 176x14)
-python3 -m pytest tests -> 83 passed, exit 0
+python3 -m pytest tests -> 84 passed, exit 0
 godot --headless ... --script res://test_sprite_stack.gd
                         -> SMOKE: PASS (17 checks, 0 failed), exit 0
 godot --headless ... --script res://test_game.gd
-                        -> GAME: PASS (24 checks, 0 failed), exit 0
+                        -> GAME: PASS (25 checks, 0 failed), exit 0
 ```
 
 (Last run in this round, in the sandbox with Godot 4.7.2. The older rows above were first

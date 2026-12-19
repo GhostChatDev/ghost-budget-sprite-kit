@@ -61,18 +61,19 @@ func idle_checks() -> void:
 	stack.idle_frame = 0
 	ok(stack.source_index(0) == 0, "idle frame 0: slot 0 shows slice 0")
 	var f1: int = stack.step_idle()
-	ok(f1 == 1 and stack.source_index(0) == 1, "idle frame 1: every slot shows the next slice (shift of exactly one)")
+	ok(f1 == 1 and stack.source_index(0) == 0, "idle frame 1: slot 0 still shows the feet slice (slice 0)")
+	ok(stack.source_index(1) == 2, "idle frame 1: slot 1 shows slice 2 (the body is squeezed by one)")
 	ok(stack.source_index(5) == 6, "idle frame 1: slot 5 shows slice 6")
 	ok(stack.source_index(n - 1) == n - 1, "idle frame 1: the top slot still shows the top slice (no wrap)")
 	var plan: Array = stack.draw_plan(0.0)
 	var r0: Rect2 = plan[0]["rect"]
 	var rl: Rect2 = plan[n - 1]["rect"]
-	ok(is_equal_approx(r0.position.x, float(stack.slice_w)), "draw plan slot 0 reads from the second slice in the strip")
+	ok(is_equal_approx(r0.position.x, 0.0), "draw plan slot 0 reads the first slice (the feet) in the strip")
 	ok(is_equal_approx(rl.position.x, float((n - 1) * stack.slice_w)), "draw plan top slot reads the top slice")
 	var f2: int = stack.step_idle()
-	ok(f2 == 2 and stack.source_index(0) == 2, "idle frame 2: shift of two")
+	ok(f2 == 2 and stack.source_index(0) == 0 and stack.source_index(1) == 3, "idle frame 2: feet stay, slot 1 shows slice 3")
 	var f3: int = stack.step_idle()
-	ok(f3 == 0 and stack.source_index(0) == 0, "after 3 idle frames it wraps back to frame 0")
+	ok(f3 == 0 and stack.source_index(1) == 1, "after 3 idle frames it wraps back to frame 0 (slot 1 shows slice 1)")
 	feet_checks()
 	drag_checks()
 	# The character's own timer drives it: 0.25 s per idle frame while nothing is pressed.
@@ -103,6 +104,16 @@ func feet_checks() -> void:
 				bad += 1
 			prev = src
 		if stack.source_index(n - 1) != n - 1:
+			bad += 1
+		# The feet stay on the ground and the head is drawn once: slot 0 is slice 0,
+		# and no slice above the head slot is ever shown twice in the lower half.
+		if stack.source_index(0) != 0:
+			bad += 1
+		var heads := 0
+		for z in n:
+			if stack.source_index(z) == n - 1:
+				heads += 1
+		if heads > stack.idle_frames:
 			bad += 1
 	ok(bad == 0, "in every idle frame the slice order only goes up and slice 0 shows only at the bottom (%d bad)" % bad)
 	stack.idle_frame = 0

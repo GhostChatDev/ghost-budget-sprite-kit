@@ -21,6 +21,7 @@ import io
 import json
 import re
 import tempfile
+import warnings
 import zipfile
 from email.parser import BytesParser
 from email.policy import default as email_policy
@@ -105,9 +106,22 @@ def check_pixel_limit(data: bytes) -> None:
     Raises SheetError when width x height is over MAX_PIXELS.
     """
     try:
-        with Image.open(io.BytesIO(data)) as img:
-            width, height = img.size
-    except (ValueError, OSError, Image.DecompressionBombError) as err:
+        with warnings.catch_warnings():
+            # Pillow warns (between its own limit and twice that) before it refuses;
+            # our own limit is far lower, so the warning is noise.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as img:
+                width, height = img.size
+    except Image.DecompressionBombError as err:
+        # Pillow's own guard fires inside open() for huge pictures (over about 179
+        # million pixels). Answer with our sentence, not Pillow's.
+        found = re.search(r"\((\d+) pixels\)", str(err))
+        size = f" ({int(found.group(1)) / 1_000_000:.0f} million pixels)" if found else ""
+        raise SheetError(
+            f"the picture is far too large{size}: the limit is {MAX_PIXELS / 1_000_000:.0f} million "
+            "pixels. Export a smaller picture and upload again"
+        ) from err
+    except (ValueError, OSError) as err:
         raise SheetError(f"sheet refused: {err}") from err
     if width * height > MAX_PIXELS:
         raise SheetError(

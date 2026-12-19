@@ -131,13 +131,15 @@ func slice_rect(z: int) -> Rect2:
 
 func source_index(z: int) -> int:
 	## Which strip slice slot z shows. At idle frame 0 it is slot z itself. Each idle
-	## frame shifts the body down by one slice: slot z shows slice z + idle_frame.
-	## It never wraps. The top slot stays on the top slice, so the head is never
-	## covered and the ground slice (the feet) can never show above it. The top
-	## slice repeats to fill the gap: the body "breathes" by a pixel or two.
-	if count <= 0:
-		return z
-	return clampi(z + idle_frame, 0, count - 1)
+	## frame squeezes the body: slot 0 always shows slice 0 (the feet stay on the
+	## ground), every other slot z shows slice z + idle_frame, and the top slice
+	## repeats at the top to fill the gap. It never wraps: the slice order only goes
+	## up, the top slot always shows the top slice, and slice 0 shows only in slot 0,
+	## so the feet can never appear above the head. The body "breathes" by a pixel
+	## or two.
+	if count <= 0 or z <= 0:
+		return maxi(z, 0) if count <= 0 else 0
+	return mini(z + idle_frame, count - 1)
 
 
 func step_idle() -> int:

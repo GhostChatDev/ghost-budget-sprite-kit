@@ -68,9 +68,9 @@ Controls in the viewer: **drag, left/right arrows or the gamepad stick** turn th
 first build. A finger drag turns the stack once (Godot also sends a mouse copy of a touch
 drag; the viewer ignores that copy).
 
-In the game scene the character stands idle when nothing is pressed: the body drops by one
-slice for each of 3 idle frames and comes back. The top slice stays on top, so the feet never
-show above the head.
+In the game scene the character stands idle when nothing is pressed: for each of 3 idle frames
+the body is squeezed by one more slice, then it comes back. The feet slice stays at the bottom,
+the top slice stays on top, and the order never wraps, so the feet never show above the head.
 
 ## Last build's numbers
 
