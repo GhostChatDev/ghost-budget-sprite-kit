@@ -186,3 +186,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		turn = wrapf(turn + (event as InputEventScreenDrag).relative.x * 0.012, -PI, PI)
 		spin = false
 		queue_redraw()
+	elif event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		# A desktop/web mouse drag: with touch emulation off (a laptop browser,
+		# or any mouse on the web build) a drag arrives as mouse motion, not
+		# ScreenDrag. Turning only on ScreenDrag made the README's "drag" a lie
+		# on every mouse. Same speed as touch.
+		turn = wrapf(turn + (event as InputEventMouseMotion).relative.x * 0.012, -PI, PI)
+		spin = false
+		queue_redraw()
