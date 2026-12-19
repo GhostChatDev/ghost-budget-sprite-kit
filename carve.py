@@ -196,6 +196,51 @@ def thin_parts(occ: np.ndarray) -> int:
     return int(np.count_nonzero(thin_x | thin_y | thin_z))
 
 
+def repair_thin_parts(occ: np.ndarray, views: dict[str, np.ndarray]) -> tuple[np.ndarray, int]:
+    """Thicken isolated axes only at positions supported by all four views.
+
+    Returns a new occupancy mask and the number of thin voxels still present
+    because at least one needed neighbour is outside the grid or unsupported.
+    The input is not changed; existing voxels are never removed.
+    """
+    missing = {"top", "side", "front", "back"} - views.keys()
+    if missing:
+        raise ValueError(f"repair needs all four views, missing: {sorted(missing)}")
+    if occ.ndim != 3:
+        raise ValueError("occupancy must have shape (height, length, width)")
+    h, length, width = occ.shape
+    if (views["top"].shape != (length, width) or views["side"].shape != (h, length)
+            or views["front"].shape != (h, width) or views["back"].shape != (h, width)):
+        raise ValueError("view dimensions do not match occupancy")
+    allowed = (_solid(views["top"])[None, :, :]
+               & _solid(views["side"])[::-1, :, None]
+               & _solid(views["front"])[::-1, None, :]
+               & _solid(views["back"])[::-1, None, ::-1])
+    repaired = np.asarray(occ, dtype=bool).copy()
+    shape = repaired.shape
+    while True:
+        changed = False
+        for position in np.argwhere(repaired):
+            voxel = tuple(int(value) for value in position)
+            for axis in range(3):
+                neighbours = []
+                for offset in (-1, 1):
+                    candidate = list(voxel)
+                    candidate[axis] += offset
+                    if 0 <= candidate[axis] < shape[axis]:
+                        neighbours.append(tuple(candidate))
+                if any(repaired[point] for point in neighbours):
+                    continue
+                for point in neighbours:
+                    if allowed[point]:
+                        repaired[point] = True
+                        changed = True
+                        break
+        if not changed:
+            break
+    return repaired, thin_parts(repaired)
+
+
 def count_key_pixels(strip: Strip) -> int:
     """Pixels still showing the flat cut-out colour. Must be zero."""
     rgb = strip.rgba[..., :3].astype(np.int32)
