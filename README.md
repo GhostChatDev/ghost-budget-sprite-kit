@@ -30,11 +30,17 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 |---|---|
 | `voxel_rover.py` | Our demo model: a dune rover as voxels, plus its four orthographic views |
 | `carve.py` | Visual-hull carve, paint, pack the strip, and the checks that score it |
-| `build.py` | Writes `art/rover_strip.png` + `.json`, prints the measurements |
-| `tests/test_carve.py` | 15 pytest checks on the carve and pack rules |
-| `sprite_stack.gd` | The Godot 4 viewer: pure `draw_plan()` maths plus `_draw()` |
+| `view_sheet.py` | Cuts one four-view sheet picture into the four views (B1) |
+| `check_views.py` | Checks the four views agree before carving, one sentence per problem (B2) |
+| `build.py` | Writes the strip PNG + `.json` for the rover, or for a sheet with `--sheet`; prints the measurements; runs the thin-part repair (B4) |
+| `server.py` | A small upload server: a four-view sheet in, a zip with the strip and its JSON out. Refuses files over 2 MB and pictures over 4 million pixels (B7) |
+| `tests/` | 83 pytest checks (carve, view sheets, view checks, repair, sheet build, server, pixel limit) plus the Godot smoke scene |
+| `sprite_stack.gd` | The Godot 4 viewer: pure `draw_plan()` maths plus `_draw()`, and the idle shift |
 | `main.gd`, `main.tscn` | A scene with a floor grid and a read-out of the strip's numbers |
-| `test_sprite_stack.gd` | Headless test of the slice maths and the strip contract |
+| `character.gd`, `game.gd`, `game.tscn` | A walk-and-turn character made of one stack, in a small game scene (B5) |
+| `test_sprite_stack.gd`, `test_game.gd` | Headless tests: slice maths and strip contract; the game scene, idle order and touch drags |
+| `export_presets.cfg`, `web/shell.html` | Export presets for Linux, Windows, macOS, Android, iOS and Web (B6) |
+| `art/` | The saved strips, their JSON and the view sheets (rover and hero) |
 | `BUILD-PLAN.md` | The full plan: what is built, what comes next |
 | `REPO-DESCRIPTION.md` | The About text and topics for this repository |
 
@@ -48,14 +54,23 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 ```bash
 python3 -m pip install numpy pillow                       # once
 python3 build.py --scale 3                                # model -> art/
-python3 -m pytest tests -q                                # 15 passed
-godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS
+python3 build.py --sheet art/hero_views.png               # hero sheet -> art/hero_strip.*
+python3 -m pytest tests -q                                # 83 passed
+godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS (17 checks)
+godot --headless --path . --script res://test_game.gd           # GAME: PASS (24 checks)
 godot --path .                                            # open the viewer
+godot --path . res://game.tscn                            # open the walk-and-turn scene
+python3 server.py                                         # upload page at http://127.0.0.1:8000
 ```
 
 Controls in the viewer: **drag, left/right arrows or the gamepad stick** turn the stack;
 **space** starts and stops the auto-spin. Keyboard, controller and touch all work from the
-first build.
+first build. A finger drag turns the stack once (Godot also sends a mouse copy of a touch
+drag; the viewer ignores that copy).
+
+In the game scene the character stands idle when nothing is pressed: the body drops by one
+slice for each of 3 idle frames and comes back. The top slice stays on top, so the feet never
+show above the head.
 
 ## Last build's numbers
 
@@ -66,7 +81,8 @@ Run from a clean unzip of this folder — Python 3.12 with numpy 2.5.5 and pillo
 model     11x14x16, 804 solid voxels
 carved    843 voxels, missing 0, invented 39
 strip     16 slices of 11x14 = 176x14
-checks    thin 6, key pixels 0
+checks    thin 6, key pixels 0, hollow 0, side pixels lost 0 of 135
+repair    refused 6 thin voxels: no neighbour supported by all four views
 result    PASS
 ```
 
@@ -110,3 +126,6 @@ viewer — works unchanged.
 
 None yet, on purpose: the licence is the owner's decision. Until one is added, all rights are
 reserved.
+
+---
+<img src="https://ghostchat.tech/icons/ghost-code-dev.png" width="20" height="20" alt="" align="top"> Built by [Ghost Code Dev](https://ghostchat.tech)
