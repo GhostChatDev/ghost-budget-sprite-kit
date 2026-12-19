@@ -189,7 +189,7 @@ small, ours, and honest.
 | B3 one palette | planned | not started |
 | B4 kill the blink | planned | not started |
 | B5 in a game | planned | not started |
-| B6 exports | done | all 6 presets exported (Godot 4.7.2): Linux/Windows/macOS/iOS/Web release exit 0, Android debug exit 0 (debug keystore); `tests/smoke.gd` -> `SMOKE: PASS (1 scenes, 0 failed)`; web build at 390x844: scrollWidth 390 = innerWidth 390, strip visible, 0 console errors; `exports.yml` runs the smoke test first |
+| B6 exports | done | all 6 presets exported (Godot 4.7.2): Linux/Windows/macOS/iOS/Web release exit 0, Android debug exit 0 (debug keystore); smoke run (`godot --headless . res://tests/smoke.tscn`) -> `SMOKE: PASS`, and fails on a deleted strip or a runtime script error (hostile-tested); web build at 390x844 and rotated 844x390: scrollWidth = innerWidth both ways, mouse drag turns the stack, 0 console errors; `exports.yml` runs the smoke test first and checks the web build at phone width in Chromium; Android is debug-signed by design (release needs the owner's keystore) |
 | B7 as a service | planned | not started |
 
 Every row above was re-run from a clean unzip of the delivered zip, not from the working folder:
