@@ -190,7 +190,7 @@ small, ours, and honest.
 | B4 kill the blink | planned | not started |
 | B5 in a game | planned | not started |
 | B6 exports | done | all 6 presets exported (Godot 4.7.2): Linux/Windows/macOS/iOS/Web release exit 0, Android debug exit 0 (debug keystore); smoke run (`godot --headless . res://tests/smoke.tscn`) -> `SMOKE: PASS`, and fails on a deleted strip or a runtime script error (hostile-tested); web build at 390x844 and rotated 844x390: scrollWidth = innerWidth both ways, mouse drag turns the stack, 0 console errors; `exports.yml` runs the smoke test first and checks the web build at phone width in Chromium; Android is debug-signed by design (release needs the owner's keystore) |
-| B7 as a service | planned | not started |
+| B7 as a service | done | `server.py` + `tests/test_server.py`: real HTTP tests upload `art/rover_views.png` and the zip's JSON says 16 slices of 11x14; a 4 MB upload is refused with a clear sentence (limit 2 MB); a misaligned sheet returns HTTP 400 with "the side view is 3 px too tall", never a 500; `6 passed` locally, CI checks + exports pass |
 
 Every row above was re-run from a clean unzip of the delivered zip, not from the working folder:
 
