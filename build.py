@@ -305,6 +305,7 @@ def main() -> int:
     else:
         print(f"sheet     {args.sheet} ({'four views' if has_top else 'side, front and back only, no top view'})")
         print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
+        print("checks    missing unknown (no source model)")
     if estimate_checks is not None:
         print(f"estimate  {estimate_checks['model_voxels']} model voxels; "
               f"{estimate_checks['model_voxels_outside_carve']} outside the carve; "

@@ -72,3 +72,11 @@ def test_estimate_comparison_requires_a_sheet(tmp_path):
     assert result.returncode != 0
     assert "requires --sheet" in result.stderr
     assert not (tmp_path / "strip.png").exists()
+
+
+def test_sheet_build_reports_that_missing_count_is_unknown(tmp_path):
+    result = run_build(tmp_path, "--sheet", str(SHEET))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "missing unknown (no source model)" in result.stdout
+    meta = json.loads((tmp_path / "strip.json").read_text())
+    assert meta["checks"]["missing_voxels"] is None
