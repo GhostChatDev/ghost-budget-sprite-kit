@@ -138,12 +138,13 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
     return rgb
 
 
-def pack(rgb: np.ndarray, occ: np.ndarray) -> Strip:
+def pack(rgb: np.ndarray, occ: np.ndarray, palette: np.ndarray | None = None) -> Strip:
     """Pack the carved volume into one strip: ground slice left, roof right.
 
     Height shading is one multiply per slice, brighter as the slice goes up, so
     the stack reads as a lit solid without a light per pixel. Empty voxels stay
-    fully transparent -- the strip is a cut-out, not a rectangle.
+    fully transparent -- the strip is a cut-out, not a rectangle. When a palette
+    is supplied, shaded pixels are mapped back to its nearest visible colour.
     """
     h, l, w = occ.shape
     rgba = np.zeros((l, h * w, 4), dtype=np.uint8)
@@ -166,6 +167,23 @@ def pack(rgb: np.ndarray, occ: np.ndarray) -> Strip:
         band[..., 1] = np.clip(np.round(g * k), 0, 255).astype(np.uint8)
         band[..., 2] = np.clip(np.round(b * k), 0, 255).astype(np.uint8)
         band[..., 3] = np.where(solid, 255, 0).astype(np.uint8)
+    if palette is not None:
+        colours = np.unique(np.asarray(palette, dtype=np.int32))
+        colours = colours[colours != EMPTY]
+        if not len(colours) and occ.any():
+            raise ValueError("palette must contain a visible colour")
+        if len(colours):
+            palette_rgb = np.stack(((colours >> 16) & 255, (colours >> 8) & 255, colours & 255), axis=1)
+            shown = rgba[..., 3] > 0
+            # Match each distinct shaded colour once, not every voxel against
+            # every palette entry; a large strip can contain millions of pixels.
+            unique, inverse = np.unique(rgba[shown, :3], axis=0, return_inverse=True)
+            mapped = np.empty_like(unique)
+            for start in range(0, len(unique), 4096):
+                chunk = unique[start:start + 4096].astype(np.int32)
+                distance = ((chunk[:, None, :] - palette_rgb[None, :, :]) ** 2).sum(axis=2)
+                mapped[start:start + len(chunk)] = palette_rgb[distance.argmin(axis=1)]
+            rgba[shown, :3] = mapped[inverse]
     return Strip(rgba=rgba, count=h, slice_w=w, slice_h=l)
 
 

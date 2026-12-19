@@ -25,6 +25,7 @@ from PIL import Image
 
 from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
 from check_views import check_views
+from palette import one_palette
 from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
 
@@ -143,14 +144,17 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
     return problems
 
 
-def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
+def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -> tuple[Strip, np.ndarray]:
     """Views in, packed strip and carved occupancy out.
 
     A picture sheet has no voxel model behind it, so the carved occupancy is
     the model: every voxel in it is a voxel the views asked for. A sheet with
     no top view is carved from side, front and back only (see
-    carve.carve_three_views).
+    carve.carve_three_views). If colours is set, reduce views before carving
+    and keep shaded pixels in the same palette.
     """
+    if colours is not None:
+        views = one_palette(views, colours)
     occ = carve(views) if "top" in views else carve_three_views(views)
     if "top" in views:
         occ, _ = repair_thin_parts(occ, views)
@@ -158,7 +162,8 @@ def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
     # used by the three-view carver, so its colour columns stay aligned.
     painted_views = {**views, "back": views["back"][:, ::-1]} if "top" not in views else views
     rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), painted_views, occ)
-    return pack(rgb, occ), occ
+    palette = np.unique(np.concatenate([view.ravel() for view in views.values()])) if colours is not None else None
+    return pack(rgb, occ, palette=palette), occ
 
 
 def main() -> int:
@@ -169,8 +174,12 @@ def main() -> int:
     ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
     ap.add_argument("--height", type=int, default=64,
                     help="cut a sheet's views down to this many pixels tall before carving (default 64)")
+    ap.add_argument("--colours", type=int, default=None,
+                    help="limit visible strip colours to this shared palette size (1 to 256)")
     ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     args = ap.parse_args()
+    if args.colours is not None and not 1 <= args.colours <= 256:
+        ap.error("--colours must be between 1 and 256")
 
     # --sheet is always a picture to read. A missing or mistyped path is an
     # error, never a place to write: it must never leave a stand-in picture
@@ -212,7 +221,7 @@ def main() -> int:
                   "lower --height and build again")
             print("result    FAIL")
             return 1
-        strip, occ = strip_from_views(views)
+        strip, occ = strip_from_views(views, colours=args.colours)
         h, l, w = occ.shape  # carve returns (height, length, width)
         model = None
         has_top = "top" in views
@@ -220,7 +229,7 @@ def main() -> int:
         name = "rover"
         model = dune_rover()
         views = project(model)
-        strip, occ = build(model)
+        strip, occ = build(model) if args.colours is None else strip_from_views(views, colours=args.colours)
         w, l, h = model.size
 
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
