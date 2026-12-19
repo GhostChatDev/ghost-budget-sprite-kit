@@ -22,7 +22,7 @@ const METRICS := {
                                          # (not "scale": Node2D already owns that name)
 @export var turn_speed: float = 1.1      # radians a second when auto-spinning
 @export var spin: bool = true
-
+@export var idle_frames: int = 3         # length of the idle loop, in frames
 var strip: Texture2D = null
 var count: int = 0
 var slice_w: int = 0
@@ -30,6 +30,8 @@ var slice_h: int = 0
 var squash: float = METRICS["squash"]
 var spacing: float = METRICS["spacing"]
 var turn: float = -0.6
+var idle_frame: int = 0                  # 0 .. idle_frames-1: how many slices the strip is shifted
+var draw_count: int = 0                  # how many times _draw() ran (the headless test reads it)
 var loaded: bool = false
 var load_error: String = ""
 
@@ -120,6 +122,27 @@ func slice_rect(z: int) -> Rect2:
 	return Rect2(z * slice_w, 0, slice_w, slice_h)
 
 
+func source_index(z: int) -> int:
+	## Which strip slice slot z shows. At idle frame 0 it is slot z itself; each idle
+	## frame shifts the strip by exactly one slice, and the index wraps at the end.
+	if count <= 0:
+		return z
+	return posmod(z + idle_frame, count)
+
+
+func step_idle() -> int:
+	## Go to the next idle frame (0, 1, 2, then back to 0). Returns the new frame.
+	idle_frame = (idle_frame + 1) % maxi(idle_frames, 1)
+	queue_redraw()
+	return idle_frame
+
+
+func reset_idle() -> void:
+	if idle_frame != 0:
+		idle_frame = 0
+		queue_redraw()
+
+
 func slice_transform(z: int, at: float) -> Transform2D:
 	## The transform that places slice z for a stack turned by `at` radians.
 	## Rotation happens about the slice centre, never about its top-left corner:
@@ -146,11 +169,12 @@ func draw_plan(at: float) -> Array:
 		return plan
 	var to_screen := Transform2D(Vector2(pixel_scale, 0), Vector2(0, pixel_scale), pivot())
 	for z in count:
-		plan.append({"rect": slice_rect(z), "xform": slice_transform(z, at) * to_screen})
+		plan.append({"rect": slice_rect(source_index(z)), "xform": slice_transform(z, at) * to_screen})
 	return plan
 
 
 func _draw() -> void:
+	draw_count += 1
 	for item in draw_plan(turn):
 		draw_set_transform_matrix(item["xform"])
 		draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"])
