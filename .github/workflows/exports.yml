@@ -46,7 +46,9 @@ jobs:
       - name: import assets
         run: "$GODOT --headless --path . --import --quit"
       - name: scene smoke test (first)
-        run: "$GODOT --headless --path . --script res://tests/smoke.gd"
+        # A normal headless scene run, not --script: runtime script errors in
+        # any scene fail the run with a non-zero exit.
+        run: "$GODOT --headless --path . res://tests/smoke.tscn"
       - name: point Godot at the runner's Java SDK (Android preset)
         run: |
           "$GODOT" --headless --path . --editor --quit >/dev/null 2>&1 || true
@@ -90,3 +92,10 @@ jobs:
           test -s build/ios/kit.pck
           test -s build/web/index.wasm
           echo "ALL PRESETS EXPORTED"
+      - name: web build on a phone (no sideways scroll)
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          (cd build/web && python3 -m http.server 3000 &)
+          sleep 2
+          node tests/web_phone_check.js
