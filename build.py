@@ -219,7 +219,7 @@ def main() -> int:
                   "lower --height and build again")
             print("result    FAIL")
             return 1
-        strip, occ = strip_from_views(views)
+        strip, occ = strip_from_views(views, colours=args.colours)
         h, l, w = occ.shape  # carve returns (height, length, width)
         model = None
         has_top = "top" in views
@@ -227,7 +227,7 @@ def main() -> int:
         name = "rover"
         model = dune_rover()
         views = project(model)
-        strip, occ = build(model)
+        strip, occ = build(model) if args.colours is None else strip_from_views(views, colours=args.colours)
         w, l, h = model.size
 
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"

@@ -50,6 +50,8 @@ def one_palette(views: dict[str, np.ndarray], n: int) -> dict[str, np.ndarray]:
     result = {}
     offset = 0
     for (name, view), size in zip(views.items(), sizes):
-        result[name] = pixels[offset:offset + size].reshape(view.shape).astype(view.dtype, copy=True)
+        # The shared palette can contain colours wider than an input dtype
+        # (for example uint8), so return the kit's usual packed int32 arrays.
+        result[name] = pixels[offset:offset + size].reshape(view.shape).copy()
         offset += size
     return result
