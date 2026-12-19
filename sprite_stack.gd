@@ -45,7 +45,9 @@ func load_strip() -> void:
 	## mid-frame: it fails loudly instead.
 	load_error = ""
 	loaded = false
-	if not FileAccess.file_exists(strip_path):
+	# An exported build remaps the PNG to a .ctex, so the raw path is gone from
+	# the pack; ResourceLoader still knows it. Either one counts as "there".
+	if not FileAccess.file_exists(strip_path) and not ResourceLoader.exists(strip_path):
 		load_error = "no strip at %s" % strip_path
 		push_error(load_error)
 		return
@@ -81,7 +83,7 @@ func load_texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		# A fresh clone has no .godot import yet. Skip load() then, because its
 		# missing-import error would be logged even though the byte decoder works.
-		if FileAccess.file_exists(path + ".import"):
+		if FileAccess.file_exists(path + ".import") or OS.has_feature("template"):
 			var loaded_resource: Resource = load(path)
 			if loaded_resource is Texture2D:
 				res = loaded_resource
@@ -98,7 +100,7 @@ func load_texture(path: String) -> Texture2D:
 
 func read_meta(path: String) -> Dictionary:
 	## Read the sidecar JSON, or an empty dictionary if there is not one.
-	if not FileAccess.file_exists(path):
+	if not FileAccess.file_exists(path) and not ResourceLoader.exists(path):
 		return {}
 	var text := FileAccess.get_file_as_string(path)
 	var parsed: Variant = JSON.parse_string(text)
