@@ -21,6 +21,7 @@ import io
 import json
 import re
 import tempfile
+import warnings
 import zipfile
 from email.parser import BytesParser
 from email.policy import default as email_policy
@@ -49,6 +50,12 @@ MAX_UPLOAD = 2 * 1024 * 1024
 HARD_MAX = 16 * 1024 * 1024
 # Views are cut down to this many pixels tall, the same default as build.py.
 HEIGHT = 64
+
+# The most pixels a sheet may hold (width x height). A tiny file can still unpack
+# into a huge picture (a 2 MB PNG can be 100 million pixels), so size in bytes is
+# not enough. 4 million pixels is a 2000 x 2000 picture: far more than four
+# sprite views need. Checked from the file header, before any pixel is decoded.
+MAX_PIXELS = 4_000_000
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -92,6 +99,37 @@ class SheetError(Exception):
     """A bad sheet, as sentences a person can act on."""
 
 
+def check_pixel_limit(data: bytes) -> None:
+    """Refuse a picture with too many pixels, reading only its header.
+
+    Image.open() only reads the header here; no pixel is decoded until load().
+    Raises SheetError when width x height is over MAX_PIXELS.
+    """
+    try:
+        with warnings.catch_warnings():
+            # Pillow warns (between its own limit and twice that) before it refuses;
+            # our own limit is far lower, so the warning is noise.
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as img:
+                width, height = img.size
+    except Image.DecompressionBombError as err:
+        # Pillow's own guard fires inside open() for huge pictures (over about 179
+        # million pixels). Answer with our sentence, not Pillow's.
+        found = re.search(r"\((\d+) pixels\)", str(err))
+        size = f" ({int(found.group(1)) / 1_000_000:.0f} million pixels)" if found else ""
+        raise SheetError(
+            f"the picture is far too large{size}: the limit is {MAX_PIXELS / 1_000_000:.0f} million "
+            "pixels. Export a smaller picture and upload again"
+        ) from err
+    except (ValueError, OSError) as err:
+        raise SheetError(f"sheet refused: {err}") from err
+    if width * height > MAX_PIXELS:
+        raise SheetError(
+            f"the picture is {width} x {height} px ({width * height / 1_000_000:.1f} million pixels): "
+            f"the limit is {MAX_PIXELS / 1_000_000:.0f} million. Export a smaller picture and upload again"
+        )
+
+
 def sheet_bytes_to_zip(data: bytes, filename: str) -> tuple[bytes, str]:
     """One uploaded sheet in, (zip bytes, strip name) out. Raises SheetError."""
     if len(data) > MAX_UPLOAD:
@@ -101,6 +139,7 @@ def sheet_bytes_to_zip(data: bytes, filename: str) -> tuple[bytes, str]:
         )
     if not data:
         raise SheetError("the upload is empty: choose a four-view sheet picture first")
+    check_pixel_limit(data)
     name = re.sub(r"[^A-Za-z0-9_-]", "_", Path(filename).stem.removesuffix("_views")) or "sheet"
     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
         tmp.write(data)
