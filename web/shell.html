@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!-- B6 web shell: the canvas fills the screen, the page never scrolls sideways.
+     Godot fills in $GODOT_URL and $GODOT_CONFIG at export time. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>slicelab</title>
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    width: 100%; height: 100%;
+    overflow: hidden;              /* no scrollbars, no sideways scroll */
+    background: #171a24;
+    touch-action: none;            /* drags turn the stack, not the page */
+  }
+  #canvas {
+    display: block;
+    width: 100vw; height: 100dvh;
+    outline: none;
+  }
+  #status {
+    position: absolute; left: 0; right: 0; top: 45%;
+    text-align: center; color: #d9e0f2;
+    font: 14px system-ui, sans-serif;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="status">loading…</div>
+<script src="$GODOT_URL"></script>
+<script>
+  const GODOT_CONFIG = $GODOT_CONFIG;
+  const statusEl = document.getElementById('status');
+  const engine = new Engine(GODOT_CONFIG);
+  engine.startGame({
+    canvas: document.getElementById('canvas'),
+    canvasResizePolicy: 2,
+    focusCanvas: true,
+    onProgress: (current, total) => {
+      if (total > 0) statusEl.textContent = 'loading ' + Math.round(100 * current / total) + '%';
+    },
+  }).then(() => {
+    statusEl.style.display = 'none';
+  }).catch((err) => {
+    statusEl.textContent = 'could not start: ' + err.message;
+    console.error(err);
+  });
+</script>
+</body>
+</html>
