@@ -32,6 +32,7 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 | `carve.py` | Visual-hull carve, paint, pack the strip, and the checks that score it |
 | `view_sheet.py` | Cuts one four-view sheet picture into the four views (B1) |
 | `check_views.py` | Checks the four views agree before carving, one sentence per problem (B2) |
+| `palette.py` | `one_palette(views, n)`: all four views share at most n colours, before carving (B3) |
 | `build.py` | Writes the strip PNG + `.json` for the rover, or for a sheet with `--sheet`; prints the measurements; runs the thin-part repair (B4) |
 | `server.py` | A small upload server: a four-view sheet in, a zip with the strip and its JSON out. Refuses files over 2 MB and pictures over 4 million pixels (B7) |
 | `tests/` | 84 pytest checks (carve, view sheets, view checks, repair, sheet build, server, pixel limit) plus the Godot smoke scene |
