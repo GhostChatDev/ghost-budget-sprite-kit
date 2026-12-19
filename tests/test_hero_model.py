@@ -51,6 +51,16 @@ def test_estimate_comparison_measures_the_sheet_and_detects_a_removed_voxel(tmp_
     assert "estimate, not ground truth" in result.stdout
 
 
+def test_estimate_overlap_regression():
+    # These are the observed baseline for the current sheet and rough estimate,
+    # not a claim about the unknown original model or a measure of its accuracy.
+    model = estimated_hero()
+    carved = carve_three_views(shrink_views(load_views(SHEET), 64))
+    assert int(model.solid.sum()) == 7515
+    assert missing_voxels(model, carved) == 1128
+    assert hull_extras(model, carved) == 11138
+
+
 def test_normal_sheet_build_does_not_claim_to_have_a_source_model(tmp_path):
     result = run_build(tmp_path, "--sheet", str(SHEET))
     assert result.returncode == 0, result.stdout + result.stderr
