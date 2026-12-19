@@ -253,5 +253,5 @@ def build(model: Model) -> tuple[Strip, np.ndarray]:
     from voxel_rover import project
 
     views = project(model)
-    occ = carve(views)
+    occ, _ = repair_thin_parts(carve(views), views)
     return pack(paint(model, views, occ), occ), occ
