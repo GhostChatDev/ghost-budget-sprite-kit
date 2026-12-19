@@ -24,6 +24,7 @@ import numpy as np
 from PIL import Image
 
 from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
+from check_views import check_views
 from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
 
@@ -190,6 +191,14 @@ def main() -> int:
         # A sheet at photo size would carve into a strip thousands of pixels
         # wide. The views are cut down to sprite size first, by the same factor
         # for every view, so they still agree on length and width.
+        # A sheet whose views disagree is refused here, before any carving. It is
+        # checked at full size: shrinking first rounds a small mistake away.
+        disagree = check_views(views)
+        if disagree:
+            for sentence in disagree:
+                print(f"sheet refused: {sentence}")
+            print("result    FAIL")
+            return 1
         views = shrink_views(views, args.height)
         # The strip's width is known from the views alone (slices x slice
         # width). A sheet too big for a texture is refused here, before any
