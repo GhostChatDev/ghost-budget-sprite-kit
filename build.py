@@ -280,6 +280,11 @@ def main() -> int:
     print(f"meta      {json_path}")
     print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']}, "
           f"side pixels lost {c['side_pixels_lost']} of {c['side_pixels']} (all want to be small / zero)")
+    if c["repair_refused"] is None:
+        print("repair    skipped: no top view; thickening needs all four views")
+    else:
+        print(f"repair    refused {c['repair_refused']} thin voxels: no neighbour supported by all four views "
+              "for at least one thin axis")
     if c["thin_parts"] > 0:
         print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
     ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w
