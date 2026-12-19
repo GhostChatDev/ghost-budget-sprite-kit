@@ -22,6 +22,8 @@ const METRICS := {
                                          # (not "scale": Node2D already owns that name)
 @export var turn_speed: float = 1.1      # radians a second when auto-spinning
 @export var spin: bool = true
+@export var handle_input: bool = true    # false when a character drives the stack
+@export var idle_frames: int = 3         # length of the idle loop, in frames
 
 var strip: Texture2D = null
 var count: int = 0
@@ -30,6 +32,8 @@ var slice_h: int = 0
 var squash: float = METRICS["squash"]
 var spacing: float = METRICS["spacing"]
 var turn: float = -0.6
+var idle_frame: int = 0                  # 0 .. idle_frames-1: how far the strip is shifted down
+var draw_count: int = 0                  # how many times _draw() ran (the headless test reads it)
 var loaded: bool = false
 var load_error: String = ""
 
@@ -125,6 +129,30 @@ func slice_rect(z: int) -> Rect2:
 	return Rect2(z * slice_w, 0, slice_w, slice_h)
 
 
+func source_index(z: int) -> int:
+	## Which strip slice slot z shows. At idle frame 0 it is slot z itself. Each idle
+	## frame shifts the body down by one slice: slot z shows slice z + idle_frame.
+	## It never wraps. The top slot stays on the top slice, so the head is never
+	## covered and the ground slice (the feet) can never show above it. The top
+	## slice repeats to fill the gap: the body "breathes" by a pixel or two.
+	if count <= 0:
+		return z
+	return clampi(z + idle_frame, 0, count - 1)
+
+
+func step_idle() -> int:
+	## Go to the next idle frame (0, 1, 2, then back to 0). Returns the new frame.
+	idle_frame = (idle_frame + 1) % maxi(idle_frames, 1)
+	queue_redraw()
+	return idle_frame
+
+
+func reset_idle() -> void:
+	if idle_frame != 0:
+		idle_frame = 0
+		queue_redraw()
+
+
 func slice_transform(z: int, at: float) -> Transform2D:
 	## The transform that places slice z for a stack turned by `at` radians.
 	## Rotation happens about the slice centre, never about its top-left corner:
@@ -151,11 +179,12 @@ func draw_plan(at: float) -> Array:
 		return plan
 	var to_screen := Transform2D(Vector2(pixel_scale, 0), Vector2(0, pixel_scale), pivot())
 	for z in count:
-		plan.append({"rect": slice_rect(z), "xform": slice_transform(z, at) * to_screen})
+		plan.append({"rect": slice_rect(source_index(z)), "xform": slice_transform(z, at) * to_screen})
 	return plan
 
 
 func _draw() -> void:
+	draw_count += 1
 	for item in draw_plan(turn):
 		draw_set_transform_matrix(item["xform"])
 		draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"])
@@ -165,6 +194,9 @@ func _draw() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	## Keyboard, controller and touch all turn the stack. All three work from the
 	## first build, so no device is a second-class citizen.
+	## A game scene turns handle_input off and drives the turn from its own character.
+	if not handle_input:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).keycode
 		if key == KEY_LEFT:
@@ -187,10 +219,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		spin = false
 		queue_redraw()
 	elif event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		# A desktop/web mouse drag: with touch emulation off (a laptop browser,
-		# or any mouse on the web build) a drag arrives as mouse motion, not
-		# ScreenDrag. Turning only on ScreenDrag made the README's "drag" a lie
-		# on every mouse. Same speed as touch.
+		# A desktop/web mouse drag arrives as mouse motion, not ScreenDrag, so it
+		# turns the stack here. A finger drag arrives twice: as ScreenDrag (above)
+		# and as an emulated mouse motion that Godot makes from it (device id
+		# DEVICE_ID_EMULATION). Counting both turned the stack double, so the
+		# emulated copy is skipped. Same speed as touch.
+		if (event as InputEventMouseMotion).device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		turn = wrapf(turn + (event as InputEventMouseMotion).relative.x * 0.012, -PI, PI)
 		spin = false
 		queue_redraw()

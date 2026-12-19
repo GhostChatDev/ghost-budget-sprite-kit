@@ -10,12 +10,23 @@
   "source": {
     "w": 11,
     "l": 14,
-    "h": 16
+    "h": 16,
+    "sheet": null,
+    "top_view": true,
+    "height": null
   },
   "checks": {
     "missing_voxels": 0,
     "hull_extras": 39,
     "thin_parts": 6,
-    "key_pixels": 0
+    "repair_refused": 6,
+    "key_pixels": 0,
+    "hollow_voxels": 0,
+    "side_pixels": 135,
+    "side_pixels_lost": 0,
+    "front_pixels": 89,
+    "back_pixels": 89,
+    "front_pixels_lost": 0,
+    "back_pixels_lost": 0
   }
 }

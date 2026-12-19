@@ -19,6 +19,7 @@
     "missing_voxels": null,
     "hull_extras": null,
     "thin_parts": 511,
+    "repair_refused": null,
     "key_pixels": 0,
     "hollow_voxels": 0,
     "side_pixels": 769,
