@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, thin_parts
+from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
 from check_views import check_views
 from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
@@ -152,6 +152,8 @@ def strip_from_views(views: dict[str, np.ndarray]) -> tuple[Strip, np.ndarray]:
     carve.carve_three_views).
     """
     occ = carve(views) if "top" in views else carve_three_views(views)
+    if "top" in views:
+        occ, _ = repair_thin_parts(occ, views)
     # paint() reads the original back-view orientation, not the flipped copy
     # used by the three-view carver, so its colour columns stay aligned.
     painted_views = {**views, "back": views["back"][:, ::-1]} if "top" not in views else views
@@ -240,6 +242,9 @@ def main() -> int:
         "missing_voxels": missing_voxels(model, occ) if model is not None else None,
         "hull_extras": hull_extras(model, occ) if model is not None else None,
         "thin_parts": thin_parts(occ),
+        # Four-view builds have exhausted every supported repair at this point.
+        # Three-view sheets cannot authorize four-view thickening.
+        "repair_refused": thin_parts(occ) if "top" in views else None,
         "key_pixels": count_key_pixels(strip),
         "hollow_voxels": hollow_voxels(strip, occ),
         "side_pixels": int((views["side"] != 0).sum()),
@@ -275,6 +280,11 @@ def main() -> int:
     print(f"meta      {json_path}")
     print(f"checks    thin {c['thin_parts']}, key pixels {c['key_pixels']}, hollow {c['hollow_voxels']}, "
           f"side pixels lost {c['side_pixels_lost']} of {c['side_pixels']} (all want to be small / zero)")
+    if c["repair_refused"] is None:
+        print("repair    skipped: no top view; thickening needs all four views")
+    else:
+        print(f"repair    refused {c['repair_refused']} thin voxels: no neighbour supported by all four views "
+              "for at least one thin axis")
     if c["thin_parts"] > 0:
         print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
     ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w

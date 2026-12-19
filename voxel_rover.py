@@ -129,5 +129,5 @@ def project(model: Model) -> dict[str, np.ndarray]:
                 top[y, x] = colour
                 side[row, y] = colour
                 front[row, x] = colour
-                back[row, x] = colour
+                back[row, w - 1 - x] = colour
     return {"top": top, "side": side, "front": front, "back": back}
