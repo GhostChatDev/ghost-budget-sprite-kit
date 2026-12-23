@@ -84,6 +84,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/test_faces.py
 - tests/test_hero_model.py
 - tests/test_repair.py
+- tests/test_server_side_faces.py
 - tests/test_sheet_build.py
 - tests/test_template.py
 - tests/test_top_fit.py
