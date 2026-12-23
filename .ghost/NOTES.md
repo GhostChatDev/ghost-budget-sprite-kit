@@ -65,6 +65,9 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - samples.py
 - server.py
 - site/.gdignore
+- site/build-worker.js
+- site/build.html
+- site/build.js
 - site/index.html
 - site/phaser.html
 - site/stack.js

@@ -1,9 +1,9 @@
 /* Web Worker running the sprite kit in the browser via pinned Pyodide.
  *
  * No server receives the user's pictures. The worker loads the exact kit
- * Python files copied into ./py/ by tools/make_site.py, decodes the sheet
- * bytes in Python/Pillow, runs kit_api.sheet_bytes_to_strip, and returns
- * the strip PNG bytes, metadata JSON, notes, and any error sentences.
+ * Python files copied into ./py/ by tools/make_site.py, takes the RGB pixels
+ * composited onto magenta #ff00ff in the page, runs kit_api.sheet_to_strip,
+ * and returns the strip PNG bytes, metadata JSON, notes, and error sentences.
  */
 
 const PYODIDE_INDEX = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
@@ -75,23 +75,29 @@ self.onmessage = async (event) => {
   try {
     const pyodide = await initPyodide();
     post({ type: "progress", text: "Cutting views, checking alignment, and carving..." });
-    const bytes = new Uint8Array(data.bytes);
-    pyodide.globals.set("_sheet_bytes", bytes);
+    const rgb = new Uint8Array(data.rgb);
+    pyodide.globals.set("_rgb_bytes", rgb);
+    pyodide.globals.set("_rgb_w", Number(data.width));
+    pyodide.globals.set("_rgb_h", Number(data.height));
     pyodide.globals.set("_sheet_name", data.name || "sprite");
     pyodide.globals.set("_side_faces", data.sideFaces === "left" ? "left" : "right");
-    pyodide.globals.set("_target_height", Number(data.height) || 64);
+    pyodide.globals.set("_target_height", Number(data.heightLimit) || 64);
 
     const resultJson = await pyodide.runPythonAsync(`
 import json
-from kit_api import sheet_bytes_to_strip, strip_to_zip_bytes
+import numpy as np
+from kit_api import sheet_to_strip, strip_to_zip_bytes
 
-_png, _meta, _notes, _problems = sheet_bytes_to_strip(
-    bytes(_sheet_bytes),
+_arr = np.frombuffer(bytes(_rgb_bytes), dtype=np.uint8).reshape((int(_rgb_h), int(_rgb_w), 4))[..., :3].copy()
+_png, _meta, _problems = sheet_to_strip(
+    _arr,
     _sheet_name,
-    height=int(_target_height),
     side_faces=_side_faces,
+    height=int(_target_height),
+    source={"sheet": f"{_sheet_name}.png"},
     compute_blink=False,
 )
+_notes = (_meta.get("source", {}).get("notes") or []) if _meta else []
 _zip = strip_to_zip_bytes(_png, _meta, _sheet_name) if (_png is not None and _meta is not None and not _problems) else None
 json.dumps({
     "ok": bool(_zip is not None),

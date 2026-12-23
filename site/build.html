@@ -192,15 +192,16 @@
         </label>
         <label class="field" for="height-input">
           Max height (px)
-          <input id="height-input" type="number" min="16" max="128" step="1" value="64">
+          <input id="height-input" type="number" min="16" max="96" step="1" value="64">
         </label>
-        <button id="build-btn" type="button" class="primary">Build sprite strip</button>
+        <button id="load-btn" type="button">Load builder (about 15 MB)</button>
+        <button id="build-btn" type="button" class="primary" disabled>Build sprite strip</button>
       </div>
 
       <p class="note">
-        Notice: the first build downloads Python, NumPy, and Pillow (~15 MB) from jsDelivr once and caches them in your browser.
+        Notice: Python, NumPy, and Pillow only download from jsDelivr when you click "Load builder", and your browser caches them. Nothing is uploaded to any server.
       </p>
-      <p class="status" id="status" role="status" aria-live="polite">Choose a four-view sheet image to start.</p>
+      <p class="status" id="status" role="status" aria-live="polite">Click "Load builder" first, or choose a four-view sheet image.</p>
     </section>
 
     <section class="card hidden" id="result-card" aria-label="Built sprite preview">
