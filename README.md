@@ -42,7 +42,8 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 | `test_sprite_stack.gd`, `test_game.gd` | Headless tests: slice maths and strip contract; the game scene, idle order and touch drags |
 | `export_presets.cfg`, `web/shell.html` | Export presets for Linux, Windows, macOS, Android, iOS and Web (B6) |
 | `art/` | The saved strips, their JSON and the view sheets (rover and hero) |
-| `BUILD-PLAN.md` | The full plan: what is built, what comes next |
+| `BUILD-PLAN.md` | The first plan, steps A0 to B7: what is built, with its proof |
+| `completebuildplan.md` | What comes next: 12 steps, each with a check and a text to give to a coding agent |
 | `REPO-DESCRIPTION.md` | The About text and topics for this repository |
 
 ## Requirements
