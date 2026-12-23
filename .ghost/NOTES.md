@@ -60,7 +60,9 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - requirements.txt
 - samples.py
 - site/.gdignore
+- site/index.html
 - site/stack.js
+- site/viewer.js
 - sprite_stack.gd
 - tests/picture.gd
 - tests/stack_scale.gd
