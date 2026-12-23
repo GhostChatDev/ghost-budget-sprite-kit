@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from faces import paint_faces
 from voxel_rover import EMPTY, KEY, Model
 
 
@@ -112,30 +113,10 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
 def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.ndarray:
     """Give every carved voxel a colour, shape (H, L, W) of 0xRRGGBB.
 
-    A voxel that is on the outside of the carved volume is painted with the view
-    that looks straight at it, so the outside of the stack carries real view
-    detail. A voxel buried inside takes the side view's colour, which never
-    shows but must not be black, or the strip would have holes in it.
+    Each outside voxel takes the colour of the view that looks straight at its
+    closest face (see faces.paint_faces).
     """
-    h, l, w = occ.shape
-    rgb = np.zeros((h, l, w), dtype=np.int32)
-    side = views["side"]
-    top = views.get("top")  # a three-view sheet has none
-    front = views["front"]
-    back = views["back"][:, ::-1]
-    for z in range(h):
-        row = h - 1 - z
-        for y in range(l):
-            for x in range(w):
-                if not occ[z, y, x]:
-                    continue
-                if top is not None and (z + 1 >= h or not occ[z + 1, y, x]):
-                    rgb[z, y, x] = top[y, x]            # top face showing
-                elif not side[row, y]:
-                    rgb[z, y, x] = front[row, x] or back[row, x]
-                else:
-                    rgb[z, y, x] = side[row, y] or front[row, x] or back[row, x]
-    return rgb
+    return paint_faces(views, occ)
 
 
 def pack(rgb: np.ndarray, occ: np.ndarray, palette: np.ndarray | None = None) -> Strip:

@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from blink import blink_report
 from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
 from check_views import check_views
 from hero_model import estimated_hero
@@ -145,6 +146,34 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
     return problems
 
 
+def outside_colour_counts(model: Model, rgb: np.ndarray, occ: np.ndarray) -> tuple[int, int]:
+    """Count model voxels on the outside (at least one empty 6-neighbour) and how many match colour."""
+    solid = model.solid
+    if not solid.any():
+        return 0, 0
+    pad = np.pad(solid, 1, constant_values=False)
+    exposed = solid & (
+        ~pad[:-2, 1:-1, 1:-1] | ~pad[2:, 1:-1, 1:-1]
+        | ~pad[1:-1, :-2, 1:-1] | ~pad[1:-1, 2:, 1:-1]
+        | ~pad[1:-1, 1:-1, :-2] | ~pad[1:-1, 1:-1, 2:]
+    )
+    outside = int(np.count_nonzero(exposed))
+    right = int(np.count_nonzero(exposed & occ & (rgb == model.rgb)))
+    return outside, right
+
+
+def measure_blink(occ: np.ndarray, squash: float = 0.75, spacing: float = 1.0) -> tuple[dict, int | None]:
+    """Measure thin-part vanishing at 1x, then 2x and 3x only if needed."""
+    first = blink_report(occ, scale=1, turns=64, squash=squash, spacing=spacing)
+    if first["vanishing"] == 0:
+        return first, 1
+    for scale in (2, 3):
+        report = blink_report(occ, scale=scale, turns=64, squash=squash, spacing=spacing)
+        if report["vanishing"] == 0:
+            return first, scale
+    return first, None
+
+
 def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -> tuple[Strip, np.ndarray]:
     """Views in, packed strip and carved occupancy out.
 
@@ -265,6 +294,13 @@ def main() -> int:
     # missing_voxels and hull_extras compare the carve with a model that was
     # built first. A sheet has no such model, so those two numbers are unknown
     # (null), not zero. The three that need only the views are still measured.
+    blink_1x, min_scale = measure_blink(occ, squash=0.75, spacing=1.0)
+    outside_voxels = None
+    outside_colour_right = None
+    if model is not None:
+        painted_rgb = paint(model, views, occ)
+        outside_voxels, outside_colour_right = outside_colour_counts(model, painted_rgb, occ)
+
     checks = {
         "missing_voxels": missing_voxels(model, occ) if model is not None else None,
         "hull_extras": hull_extras(model, occ) if model is not None else None,
@@ -278,8 +314,12 @@ def main() -> int:
         "side_pixels_lost": side_pixels_lost(views),
         "front_pixels": int((views["front"] != 0).sum()),
         "back_pixels": int((views["back"] != 0).sum()),
+        "blink": blink_1x,
         **outline_pixels_lost(views),
     }
+    if model is not None:
+        checks["outside_voxels"] = outside_voxels
+        checks["outside_colour_right"] = outside_colour_right
     meta = {
         "name": name,
         "count": strip.count,
@@ -289,6 +329,7 @@ def main() -> int:
         "strip_h": int(strip.rgba.shape[0]),
         "squash": 0.75,
         "spacing": 1.0,
+        "min_scale": min_scale,
         "source": {"w": w, "l": l, "h": h, "sheet": args.sheet, "top_view": has_top if model is None else True,
                    "height": args.height if model is None else None, "side_faces": args.side_faces if model is None else "right"},
         "checks": checks,
@@ -320,6 +361,14 @@ def main() -> int:
     else:
         print(f"repair    refused {c['repair_refused']} thin voxels: no neighbour supported by all four views "
               "for at least one thin axis")
+    if model is not None:
+        print(f"outside   {c['outside_colour_right']} of {c['outside_voxels']} outside voxels match model colour")
+    b = c["blink"]
+    if b["vanishing"] > 0:
+        scale_note = f"draw this at {min_scale}x or more" if min_scale is not None else "still vanishes at 3x"
+        print(f"blink     {b['vanishing']} of {b['groups']} thin parts disappear at some angle at 1x: {scale_note}")
+    else:
+        print(f"blink     0 of {b['groups']} thin parts disappear at 1x")
     if c["thin_parts"] > 0:
         print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
     ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w

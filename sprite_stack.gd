@@ -31,6 +31,7 @@ var slice_w: int = 0
 var slice_h: int = 0
 var squash: float = METRICS["squash"]
 var spacing: float = METRICS["spacing"]
+var min_scale: Variant = null
 var turn: float = -0.6
 var idle_frame: int = 0                  # 0 .. idle_frames-1: how far the strip is shifted down
 var draw_count: int = 0                  # how many times _draw() ran (the headless test reads it)
@@ -69,6 +70,7 @@ func load_strip() -> void:
 	slice_h = int(meta.get("slice_h", 0))
 	squash = float(meta.get("squash", METRICS["squash"]))
 	spacing = float(meta.get("spacing", METRICS["spacing"]))
+	min_scale = meta.get("min_scale", null)
 	if count <= 0 or slice_w <= 0 or slice_h <= 0:
 		load_error = "strip JSON is missing count / slice_w / slice_h"
 		push_error(load_error)
@@ -77,6 +79,8 @@ func load_strip() -> void:
 		load_error = "strip is %dx%d, expected %dx%d" % [strip.get_width(), strip.get_height(), count * slice_w, slice_h]
 		push_error(load_error)
 		return
+	if min_scale != null and typeof(min_scale) in [TYPE_INT, TYPE_FLOAT] and pixel_scale < int(min_scale):
+		push_warning("thin parts disappear at %dx scale: draw this strip at %dx or more" % [pixel_scale, int(min_scale)])
 	loaded = true
 	queue_redraw()
 
