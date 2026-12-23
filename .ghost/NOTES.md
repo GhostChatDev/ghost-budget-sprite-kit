@@ -10,10 +10,10 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - Step 5: Pinned requirements, .gitignore, AGENTS.md, CLAUDE.md, get_godot.sh, safe CI workflows
 - Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests
 - Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py
+- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
 
 ## Left
-- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py (in progress)
-- Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs
+- Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs (in progress)
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
@@ -77,6 +77,8 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/test_hero_model.py
 - tests/test_repair.py
 - tests/test_sheet_build.py
+- tests/test_template.py
+- tests/test_top_fit.py
 - tests/test_view_sheet.py
 - tools/get_godot.sh
 - tools/make_site.py

@@ -118,11 +118,28 @@ slices, so a re-export fails loudly instead of slicing mid-frame.
 
 ## Making your own sprite instead of the rover
 
-Draw or generate four views of your object on a flat key colour (magenta `#ff00ff` works), in
-this order: top, side, front, back. Write a small model or view loader that returns the same
-`dict[str, np.ndarray]` shape `voxel_rover.project()` returns, then call
-`carve.carve(views)` and `carve.pack(...)`. Everything downstream — the checks, the strip, the
-viewer — works unchanged.
+Make a blank four-view sheet and a labelled guide overlay first:
+
+```bash
+python3 sheet_template.py --width 16 --length 20 --height 24 --scale 8 --out my_sheet.png
+```
+
+Draw the object inside the four boxes in this order on a flat key colour (magenta `#ff00ff` works):
+**top, side, front, back**. Keep the guide layer (`my_sheet_guide.png`) hidden when you export.
+
+Build the strip with the matching `--height` (without it, the default is `64`):
+
+```bash
+python3 build.py --sheet my_sheet.png --height 24
+```
+
+What a top view does: it gives one outline for all heights, which cuts the corners nicely. Without
+it, the carver uses side, front and back only, so every slice has a box shape. If your top view is
+off by a tiny amount (no more than 2 px or 3%), `load_views()` fits it by nearest pixels and prints
+a note (also saved under `source.notes` in the JSON). Bigger mismatches are refused.
+
+You can also cut a sheet directly in Python with `view_sheet.load_views()`, or build a multi-frame
+strip by repeating `--sheet` and adding `--clip name=0-3 --fps 8`.
 
 ## Licence
 
