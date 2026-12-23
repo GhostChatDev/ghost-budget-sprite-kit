@@ -17,6 +17,7 @@ here can never slice mid-frame, whatever the artist exports later.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 from pathlib import Path
 
@@ -449,11 +450,15 @@ def main() -> int:
             tag = f"frame {idx}: " if len(sheets) > 1 else ""
             try:
                 fnotes: list[str] = []
-                fviews = load_views(
-                    Path(sp),
-                    notes=fnotes,
-                    **({"side_faces": "left"} if args.side_faces == "left" else {}),
-                )
+                lv_params = inspect.signature(load_views).parameters
+                lv_kwargs: dict = {}
+                if args.side_faces == "left":
+                    lv_kwargs["side_faces"] = "left"
+                if "notes" in lv_params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in lv_params.values()
+                ):
+                    lv_kwargs["notes"] = fnotes
+                fviews = load_views(Path(sp), **lv_kwargs)
                 for n in fnotes:
                     note_line = f"{tag}{n}"
                     sheet_notes.append(note_line)
