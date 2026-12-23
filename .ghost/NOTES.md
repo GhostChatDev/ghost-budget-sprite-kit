@@ -3,20 +3,17 @@
 Written by Ghost Code from the task's records after each save.
 
 ## Goal
-Complete Step 5 review and progress, then implement and verify Steps 6-12 in order with clean commits and green CI
+Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducible zip + SHA256SUMS + ORIGIN/LICENSE guards), release.yml workflow, tests/test_release.py, checks.yml unzip test on Godot 4.4.1 & 4.7.2, README & REPO-DESCRIPTION & BUILD-PLAN updated, all CI checks pass
 
 ## Done
-- Check CI status on 19f770a and inspect repo state
-- Step 5: Pinned requirements, .gitignore, AGENTS.md, CLAUDE.md, get_godot.sh, safe CI workflows
-- Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests
-- Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py
-- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
-- Step 9: fit_top, MAX_RUNS guard, sheet_template.py, tests, and README
-- Step 10: kit_api.py, server.py/build.py refactor, site/build.html & worker, make_site.py
+- Check CI on 99d6a17 (Step 11 green) and get licence choice (MIT)
+- LICENSE + start.py (one-command launcher with --check)
 
 ## Left
-- Step 11: vox.py read/write, build.py --vox/--vox-out/--gamemaker, tests/test_vox.py (in progress)
-- Step 12: Check owner decisions (LICENSE & hero pictures), start.py & release prep
+- tools/release.py (reproducible zip + SHA256SUMS + checks) (in progress)
+- tests/test_release.py + .github/workflows/release.yml
+- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2)
+- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
@@ -29,6 +26,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - .gitignore
 - AGENTS.md
 - CLAUDE.md
+- LICENSE
 - README.md
 - art/courier_bot_f1_views.png
 - art/courier_bot_f2_views.png
@@ -73,6 +71,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - site/stack.js
 - site/viewer.js
 - sprite_stack.gd
+- start.py
 - test_sprite_stack.gd
 - tests/picture.gd
 - tests/plan_golden.json
@@ -93,6 +92,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/vox.check.mjs
 - tools/get_godot.sh
 - tools/make_site.py
+- tools/release.py
 - view_sheet.py
 - vox.py
 - voxel_rover.py
