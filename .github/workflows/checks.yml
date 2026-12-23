@@ -44,3 +44,5 @@ jobs:
         run: "$GODOT --headless --path . --import --quit"
       - name: slice maths + strip contract
         run: "$GODOT --headless --path . --script res://test_sprite_stack.gd"
+      - name: the game scene (walk, idle order, touch drags)
+        run: "$GODOT --headless --path . --script res://test_game.gd"
