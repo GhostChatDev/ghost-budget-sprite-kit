@@ -300,6 +300,80 @@ def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -
     return pack(rgb, occ, palette=palette), occ
 
 
+def build_models(
+    name: str,
+    models: list[Model],
+    out: Path,
+    json_path: Path,
+    *,
+    clips: dict[str, list[int]] | None = None,
+    fps: int = 8,
+    scale: int = 1,
+    colours: int | None = None,
+    views_path: Path | None = None,
+) -> int:
+    """Build a strip and JSON from one or more voxel Models (for samples.py)."""
+    from carve import pack_frames
+
+    frame_strips: list[Strip] = []
+    frame_occs: list[np.ndarray] = []
+    frame_views: list[dict[str, np.ndarray]] = []
+    frame_checks_list: list[dict] = []
+    frame_min_scales: list[int | None] = []
+    for idx, mdl in enumerate(models):
+        v = project(mdl)
+        st, focc = build(mdl) if colours is None else strip_from_views(v, colours=colours)
+        frame_strips.append(st)
+        frame_occs.append(focc)
+        frame_views.append(v)
+        fb, fscale = measure_blink(focc, squash=0.75, spacing=1.0)
+        frame_min_scales.append(fscale)
+        frame_checks_list.append(_checks_for_frame(st, focc, v, mdl, fb))
+        if views_path is not None:
+            vp = views_path
+        elif len(models) == 1:
+            vp = ART / f"{name}_views.png"
+        else:
+            vp = ART / f"{name}_f{idx + 1}_views.png"
+        save_png(views_sheet(v), vp)
+
+    strip = frame_strips[0] if len(frame_strips) == 1 else pack_frames(frame_strips)
+    checks, min_scale = _merge_frame_checks(frame_checks_list, frame_min_scales)
+    w, l, h = models[0].size
+    save_png(strip.rgba, out)
+    if scale > 1:
+        save_png(strip.rgba, out.with_name(f"{out.stem}_{scale}x{out.suffix}"), scale)
+    meta: dict = {
+        "name": name,
+        "count": strip.count,
+        "slice_w": strip.slice_w,
+        "slice_h": strip.slice_h,
+        "strip_w": int(strip.rgba.shape[1]),
+        "strip_h": int(strip.rgba.shape[0]),
+        "squash": 0.75,
+        "spacing": 1.0,
+        "min_scale": min_scale,
+        "source": {"w": w, "l": l, "h": h, "sheet": None, "top_view": True, "height": None, "side_faces": "right"},
+        "checks": checks,
+    }
+    if len(frame_strips) > 1 or clips:
+        meta["frames"] = len(frame_strips)
+        meta["fps"] = fps
+    if clips:
+        meta["clips"] = clips
+    json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    ok = checks["missing_voxels"] == 0 and meta["strip_w"] == strip.count * strip.slice_w
+    for idx, (fstrip, fc) in enumerate(zip(frame_strips, frame_checks_list)):
+        prefix = f"frame {idx}: " if len(frame_strips) > 1 else ""
+        for sentence in strip_problems(fstrip, fc):
+            print(f"problem   {prefix}{sentence}")
+            ok = False
+    print(f"sample    {name} ({len(models)} frame{'s' if len(models) != 1 else ''}) "
+          f"missing {checks['missing_voxels']}, thin {checks['thin_parts']}, "
+          f"key pixels {checks['key_pixels']}, result {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build a slice strip.")
     ap.add_argument("--out", default=None, help="strip PNG (default: art/<name>_strip.png)")
@@ -320,7 +394,33 @@ def main() -> int:
     ap.add_argument("--colours", type=int, default=None,
                     help="limit visible strip colours to this shared palette size (1 to 256)")
     ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
+    ap.add_argument("--sample", default=None,
+                    help="build a code-made sample from samples.py (or 'all')")
     args = ap.parse_args()
+    if args.sample is not None:
+        from samples import SAMPLES
+        targets = list(SAMPLES.keys()) if args.sample == "all" else [args.sample]
+        rc = 0
+        for sname in targets:
+            if sname not in SAMPLES:
+                ap.error(f"unknown sample '{sname}' (choose from: {', '.join(SAMPLES)}, all)")
+            spec = SAMPLES[sname]
+            raw = spec["fn"]()
+            models = raw if isinstance(raw, list) else [raw]
+            s_out = Path(args.out) if (args.out and len(targets) == 1) else ART / f"{sname}_strip.png"
+            s_json = Path(args.json) if (args.json and len(targets) == 1) else s_out.with_suffix(".json")
+            s_rc = build_models(
+                name=sname,
+                models=models,
+                out=s_out,
+                json_path=s_json,
+                clips=dict(spec.get("clips") or {}),
+                fps=int(spec.get("fps", args.fps)),
+                scale=args.scale,
+                colours=args.colours,
+            )
+            rc = max(rc, s_rc)
+        return rc
     if args.colours is not None and not 1 <= args.colours <= 256:
         ap.error("--colours must be between 1 and 256")
     if args.fps <= 0:
