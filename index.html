@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slicelab — Sprite Stack Viewer</title>
+<style>
+  :root {
+    --bg: #171a24;
+    --panel: #202534;
+    --border: #32394f;
+    --text: #e6ebf7;
+    --muted: #a6b0ca;
+    --accent: #6fd3e0;
+    --accent-ink: #0f1622;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, sans-serif;
+  }
+  .app {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    letter-spacing: 0.01em;
+  }
+  .subtitle {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .stage {
+    position: relative;
+    background: radial-gradient(circle at 50% 62%, #252b3d 0%, #141720 75%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    height: min(56vh, 420px);
+    min-height: 260px;
+    width: 100%;
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+  .hint {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+  }
+  .meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 0.875rem;
+  }
+  .meta dt { color: var(--muted); font-size: 0.75rem; }
+  .meta dd { margin: 2px 0 0; font-weight: 600; }
+  .status {
+    color: var(--muted);
+    font-size: 0.875rem;
+    min-height: 1.2em;
+    margin: 0;
+  }
+  .status.error { color: #ff9c9c; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>slicelab</h1>
+    <p class="subtitle">Sprite-stack preview from <code>art/</code> strips</p>
+  </header>
+
+  <section class="stage" aria-label="Sprite stack canvas">
+    <canvas id="canvas" tabindex="0" aria-label="Interactive sprite stack preview"></canvas>
+    <div class="hint">Drag or use arrow keys to turn</div>
+  </section>
+
+  <div class="controls" role="toolbar" aria-label="Viewer controls">
+    <button type="button" id="btn-rover" aria-pressed="true">Rover</button>
+    <button type="button" id="btn-hero" aria-pressed="false">Hero</button>
+    <button type="button" id="btn-spin" aria-pressed="true">Pause</button>
+    <button type="button" id="btn-left" aria-label="Turn left">Turn Left</button>
+    <button type="button" id="btn-right" aria-label="Turn right">Turn Right</button>
+    <button type="button" id="btn-scale">Scale: 4x</button>
+  </div>
+
+  <p class="status" id="status" role="status" aria-live="polite">Loading strip…</p>
+
+  <dl class="meta" aria-label="Strip details">
+    <div><dt>Slices</dt><dd id="meta-slices">—</dd></div>
+    <div><dt>Slice size</dt><dd id="meta-size">—</dd></div>
+    <div><dt>Pitch / lift</dt><dd id="meta-pitch">—</dd></div>
+    <div><dt>Thin / hollow</dt><dd id="meta-checks">—</dd></div>
+  </dl>
+</main>
+
+<script>
+(() => {
+  const STRIPS = {
+    rover: { img: "art/rover_strip.png", meta: "art/rover_strip.json", label: "Rover" },
+    hero: { img: "art/hero_strip.png", meta: "art/hero_strip.json", label: "Hero" },
+  };
+  const SCALES = [2, 3, 4, 6];
+  const STORAGE_KEY = "slicelab_viewer_state";
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const statusEl = document.getElementById("status");
+  const btnRover = document.getElementById("btn-rover");
+  const btnHero = document.getElementById("btn-hero");
+  const btnSpin = document.getElementById("btn-spin");
+  const btnLeft = document.getElementById("btn-left");
+  const btnRight = document.getElementById("btn-right");
+  const btnScale = document.getElementById("btn-scale");
+  const metaSlices = document.getElementById("meta-slices");
+  const metaSize = document.getElementById("meta-size");
+  const metaPitch = document.getElementById("meta-pitch");
+  const metaChecks = document.getElementById("meta-checks");
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        current: state.current,
+        spin: state.spin,
+        scaleIndex: state.scaleIndex,
+      }));
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
+  const saved = loadState();
+  const state = {
+    current: STRIPS[saved.current] ? saved.current : "rover",
+    spin: typeof saved.spin === "boolean" ? saved.spin : true,
+    scaleIndex: Number.isInteger(saved.scaleIndex) && saved.scaleIndex >= 0 && saved.scaleIndex < SCALES.length ? saved.scaleIndex : 2,
+    turn: -0.6,
+    image: null,
+    meta: null,
+    dragging: false,
+    lastX: 0,
+    lastTime: performance.now(),
+    loadToken: 0,
+  };
+
+  function syncButtons() {
+    btnRover.setAttribute("aria-pressed", String(state.current === "rover"));
+    btnHero.setAttribute("aria-pressed", String(state.current === "hero"));
+    btnSpin.setAttribute("aria-pressed", String(state.spin));
+    btnSpin.textContent = state.spin ? "Pause" : "Spin";
+    btnScale.textContent = "Scale: " + SCALES[state.scaleIndex] + "x";
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function updateMeta(meta) {
+    metaSlices.textContent = String(meta.count);
+    metaSize.textContent = meta.slice_w + " × " + meta.slice_h + " px";
+    metaPitch.textContent = meta.squash + " / " + meta.spacing + " px";
+    const c = meta.checks || {};
+    metaChecks.textContent = (c.thin_parts ?? "?") + " thin · " + (c.hollow_voxels ?? "?") + " hollow";
+  }
+
+  async function selectStrip(name) {
+    if (!STRIPS[name]) return;
+    state.current = name;
+    syncButtons();
+    saveState();
+    const token = ++state.loadToken;
+    const info = STRIPS[name];
+    statusEl.className = "status";
+    statusEl.textContent = "Loading " + info.label.toLowerCase() + " strip…";
+
+    try {
+      const resp = await fetch(info.meta);
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const meta = await resp.json();
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error("Could not load " + info.img));
+        img.src = info.img;
+      });
+      if (token !== state.loadToken) return;
+      state.meta = meta;
+      state.image = img;
+      updateMeta(meta);
+      statusEl.textContent = info.label + " loaded (" + meta.strip_w + "×" + meta.strip_h + " px strip).";
+    } catch (err) {
+      if (token !== state.loadToken) return;
+      state.meta = null;
+      state.image = null;
+      statusEl.className = "status error";
+      statusEl.textContent = "Could not load " + info.label.toLowerCase() + ": " + err.message;
+    }
+  }
+
+  function draw() {
+    resizeCanvas();
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.width;
+    const height = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = false;
+
+    const meta = state.meta;
+    const img = state.image;
+    if (!meta || !img) return;
+
+    const scale = SCALES[state.scaleIndex] * dpr;
+    const maxW = Math.max(meta.slice_w, meta.slice_h);
+    const fit = Math.min(scale, (width * 0.72) / maxW, (height * 0.72) / (meta.count * meta.spacing + meta.slice_h * meta.squash));
+    const groundX = width * 0.5;
+    const groundY = height * 0.5 + (meta.count * meta.spacing * fit) * 0.42;
+    const cx = meta.slice_w * 0.5;
+    const cy = meta.slice_h * 0.5;
+    const cos = Math.cos(state.turn);
+    const sin = Math.sin(state.turn);
+
+    for (let z = 0; z < meta.count; z++) {
+      const lift = -Math.round(z * meta.spacing) * fit;
+      ctx.setTransform(
+        cos * fit,
+        sin * meta.squash * fit,
+        -sin * fit,
+        cos * meta.squash * fit,
+        groundX,
+        groundY + lift
+      );
+      ctx.drawImage(
+        img,
+        z * meta.slice_w, 0, meta.slice_w, meta.slice_h,
+        -cx, -cy, meta.slice_w, meta.slice_h
+      );
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+    if (state.spin && !state.dragging) {
+      state.turn += dt * 1.1;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  btnRover.addEventListener("click", () => selectStrip("rover"));
+  btnHero.addEventListener("click", () => selectStrip("hero"));
+  btnSpin.addEventListener("click", () => {
+    state.spin = !state.spin;
+    syncButtons();
+    saveState();
+  });
+  btnLeft.addEventListener("click", () => {
+    state.spin = false;
+    state.turn -= 0.25;
+    syncButtons();
+    saveState();
+  });
+  btnRight.addEventListener("click", () => {
+    state.spin = false;
+    state.turn += 0.25;
+    syncButtons();
+    saveState();
+  });
+  btnScale.addEventListener("click", () => {
+    state.scaleIndex = (state.scaleIndex + 1) % SCALES.length;
+    syncButtons();
+    saveState();
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    state.dragging = true;
+    state.lastX = e.clientX;
+    state.spin = false;
+    syncButtons();
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!state.dragging) return;
+    state.turn += (e.clientX - state.lastX) * 0.012;
+    state.lastX = e.clientX;
+  });
+  canvas.addEventListener("pointerup", () => { state.dragging = false; });
+  canvas.addEventListener("pointercancel", () => { state.dragging = false; });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") {
+      state.spin = false;
+      state.turn -= 0.18;
+      syncButtons();
+    } else if (e.key === "ArrowRight") {
+      state.spin = false;
+      state.turn += 0.18;
+      syncButtons();
+    } else if (e.key === " ") {
+      e.preventDefault();
+      state.spin = !state.spin;
+      syncButtons();
+      saveState();
+    }
+  });
+
+  syncButtons();
+  selectStrip(state.current);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
