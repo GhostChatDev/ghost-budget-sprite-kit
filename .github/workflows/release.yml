@@ -1,0 +1,78 @@
+name: release
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.0.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    name: test and build release zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: install dev requirements
+        run: python3 -m pip install --quiet -r requirements-dev.txt
+      - name: run python tests
+        run: python3 -m pytest tests -q
+      - name: build reproducible release zip twice
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 tools/release.py --version "$RELEASE_VERSION" --out-dir dist/r1
+          python3 tools/release.py --version "$RELEASE_VERSION" --out-dir dist/r2
+          cmp dist/r1/SHA256SUMS dist/r2/SHA256SUMS
+          mkdir -p dist
+          cp "dist/r1/ghost-sprite-kit-${RELEASE_VERSION}.zip" dist/
+          cp dist/r1/SHA256SUMS dist/
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-bundle
+          path: |
+            dist/ghost-sprite-kit-${{ inputs.version }}.zip
+            dist/SHA256SUMS
+          retention-days: 7
+
+  draft-release:
+    name: create draft GitHub release
+    needs: verify-and-build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b408c840e8e08b505fd084 # v8.0.1
+        with:
+          name: release-bundle
+          path: dist
+      - name: create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v${RELEASE_VERSION}" \
+            "dist/ghost-sprite-kit-${RELEASE_VERSION}.zip" \
+            dist/SHA256SUMS \
+            --draft \
+            --title "v${RELEASE_VERSION}" \
+            --generate-notes
