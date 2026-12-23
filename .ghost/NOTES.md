@@ -9,10 +9,10 @@ Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducibl
 - Check CI on 99d6a17 (Step 11 green) and get licence choice (MIT)
 - LICENSE + start.py (one-command launcher with --check)
 - tools/release.py (reproducible zip + SHA256SUMS + checks)
+- tests/test_release.py + .github/workflows/release.yml
 
 ## Left
-- tests/test_release.py + .github/workflows/release.yml (in progress)
-- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2)
+- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2) (in progress)
 - Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI
 
 ## Decisions

@@ -61,6 +61,17 @@ jobs:
         run: "$GODOT --headless --path . res://tests/smoke.tscn"
       - name: rendered stack bounds and visible faces
         run: xvfb-run -a "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 --script res://tests/picture.gd
+      - name: release zip addon loads cleanly in empty Godot project
+        run: |
+          python3 tools/release.py --version 1.0.0 --out-dir /tmp/ghost-rel
+          rm -rf /tmp/ghost-empty-proj && mkdir -p /tmp/ghost-empty-proj
+          unzip -q /tmp/ghost-rel/ghost-sprite-kit-1.0.0.zip 'addons/*' -d /tmp/ghost-empty-proj
+          printf 'config_version=5\n\n[application]\nconfig/name="EmptyTest"\n' > /tmp/ghost-empty-proj/project.godot
+          cp tests/picture.gd /tmp/ghost-empty-proj/picture.gd
+          "$GODOT" --headless --path /tmp/ghost-empty-proj --import --quit
+          "$GODOT" --headless --path /tmp/ghost-empty-proj res://addons/ghost_sprite_stack/demo.tscn --quit-after 2
+          xvfb-run -a "$GODOT" --path /tmp/ghost-empty-proj --audio-driver Dummy --rendering-driver opengl3 --script res://picture.gd -- res://addons/ghost_sprite_stack/sprite_stack.gd
+          rm -rf /tmp/ghost-empty-proj /tmp/ghost-rel
 
   node:
     name: web viewer golden tests
