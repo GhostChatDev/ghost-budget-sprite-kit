@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """B7: the kit as a service. Upload a four-view sheet, get a zip back.
 
+For your own computer only. Do not put this on the internet.
+
   python3 server.py            -> http://127.0.0.1:8000
   python3 server.py --port 9000
 
 GET  /        an upload page (one file box, one button)
-POST /build   multipart form with a "sheet" picture file. On success: a zip
-              holding <name>_strip.png and <name>_strip.json, the same numbers
+POST /build   multipart form with a "sheet" picture file (and optional
+              "side_faces": "right" or "left"). On success: a zip holding
+              <name>_strip.png and <name>_strip.json, the same numbers
               build.py writes. On a bad sheet: HTTP 400 and plain sentences
               naming the problem, never a stack trace.
 
@@ -18,11 +21,9 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import re
 import tempfile
 import warnings
-import zipfile
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,17 +31,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from build import (
-    MAX_STRIP_W,
-    hollow_voxels,
-    outline_pixels_lost,
-    side_pixels_lost,
-    strip_from_views,
-    strip_problems,
-)
-from carve import count_key_pixels, thin_parts
-from check_views import check_views
-from view_sheet import load_views, shrink_views
+from kit_api import MAX_STRIP_W, strip_to_zip_bytes, views_to_strip
+from view_sheet import load_views
 
 # The largest sheet accepted. A four-view sprite sheet is tiny (the rover's is
 # under 1 KB); 2 MB already holds a photo far bigger than any sprite needs.
@@ -70,17 +62,25 @@ PAGE = """<!doctype html>
  #out{white-space:pre-wrap;margin-top:1rem;color:#ff9d9d}
 </style></head><body>
 <h1>Sheet in, sprite strip out</h1>
+<p>For your own computer only. Do not put this on the internet.</p>
 <p>Upload one picture with the top, side, front and back views in a row on a
 flat magenta background. You get a zip with the strip PNG and its JSON.</p>
 <form id="f"><input type="file" name="sheet" id="sheet" accept="image/*" required
  aria-label="Four-view sheet picture">
+<label for="side_faces">Side view faces:
+<select name="side_faces" id="side_faces">
+  <option value="right" selected>right</option>
+  <option value="left">left</option>
+</select></label>
 <button type="submit">Build the strip</button></form>
 <div id="out" role="status"></div>
 <script>
 const f = document.getElementById('f'), out = document.getElementById('out');
 f.onsubmit = async (e) => {
   e.preventDefault(); out.textContent = 'building...';
-  const body = new FormData(); body.append('sheet', document.getElementById('sheet').files[0]);
+  const body = new FormData();
+  body.append('sheet', document.getElementById('sheet').files[0]);
+  body.append('side_faces', document.getElementById('side_faces').value);
   try {
     const r = await fetch('/build', {method: 'POST', body});
     if (!r.ok) { out.textContent = await r.text(); return; }
@@ -130,8 +130,10 @@ def check_pixel_limit(data: bytes) -> None:
         )
 
 
-def sheet_bytes_to_zip(data: bytes, filename: str) -> tuple[bytes, str]:
+def sheet_bytes_to_zip(data: bytes, filename: str, side_faces: str = "right") -> tuple[bytes, str]:
     """One uploaded sheet in, (zip bytes, strip name) out. Raises SheetError."""
+    if side_faces not in ("left", "right"):
+        raise SheetError("side_faces must be 'left' or 'right'")
     if len(data) > MAX_UPLOAD:
         raise SheetError(
             f"the sheet is {len(data) / (1024 * 1024):.1f} MB: the limit is "
@@ -141,66 +143,32 @@ def sheet_bytes_to_zip(data: bytes, filename: str) -> tuple[bytes, str]:
         raise SheetError("the upload is empty: choose a four-view sheet picture first")
     check_pixel_limit(data)
     name = re.sub(r"[^A-Za-z0-9_-]", "_", Path(filename).stem.removesuffix("_views")) or "sheet"
+    notes: list[str] = []
     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
         tmp.write(data)
         tmp.flush()
         try:
-            views = load_views(tmp.name)
+            views = load_views(tmp.name, side_faces=side_faces, notes=notes) if side_faces == "left" else load_views(tmp.name)
         except (ValueError, OSError, Image.DecompressionBombError) as err:
             raise SheetError(f"sheet refused: {err}") from err
-    problems = check_views(views)
-    if problems:
+    png_bytes, meta, problems = views_to_strip(
+        views,
+        name,
+        height=HEIGHT,
+        max_width=MAX_STRIP_W,
+        source={"sheet": filename},
+        side_faces=side_faces,
+        notes=notes,
+        compute_blink=False,
+    )
+    if problems or png_bytes is None or meta is None:
         raise SheetError("\n".join(f"sheet refused: {p}" for p in problems))
-    views = shrink_views(views, HEIGHT)
-    too_wide = views["side"].shape[0] * views["front"].shape[1]
-    if too_wide > MAX_STRIP_W:
-        raise SheetError(
-            f"strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
-            "shrink the sheet and upload again"
-        )
-    try:
-        strip, occ = strip_from_views(views)
-    except ValueError as err:
-        raise SheetError(f"sheet refused: {err}") from err
-    checks = {
-        "missing_voxels": None,  # a sheet has no model to compare with
-        "hull_extras": None,
-        "thin_parts": thin_parts(occ),
-        "repair_refused": thin_parts(occ) if "top" in views else None,
-        "key_pixels": count_key_pixels(strip),
-        "hollow_voxels": hollow_voxels(strip, occ),
-        "side_pixels": int((views["side"] != 0).sum()),
-        "side_pixels_lost": side_pixels_lost(views),
-        "front_pixels": int((views["front"] != 0).sum()),
-        "back_pixels": int((views["back"] != 0).sum()),
-        **outline_pixels_lost(views),
-    }
-    problems = strip_problems(strip, checks)
-    if problems:
-        raise SheetError("\n".join(f"sheet refused: {p}" for p in problems))
-    h, l, w = occ.shape
-    meta = {
-        "name": name,
-        "count": strip.count,
-        "slice_w": strip.slice_w,
-        "slice_h": strip.slice_h,
-        "strip_w": int(strip.rgba.shape[1]),
-        "strip_h": int(strip.rgba.shape[0]),
-        "squash": 0.75,
-        "spacing": 1.0,
-        "source": {"w": w, "l": l, "h": h, "sheet": filename,
-                   "top_view": "top" in views, "height": HEIGHT},
-        "checks": checks,
-    }
-    png = io.BytesIO()
-    Image.fromarray(strip.rgba, mode="RGBA").save(png, format="PNG")
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(f"{name}_strip.png", png.getvalue())
-        z.writestr(f"{name}_strip.json", json.dumps(meta, indent=2) + "\n")
-    return out.getvalue(), name
+    return strip_to_zip_bytes(png_bytes, meta, name), name
+
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 20
+
     def _text(self, code: int, body: str) -> None:
         raw = body.encode("utf-8")
         self.send_response(code)
@@ -237,24 +205,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(length)
         ctype = self.headers.get("Content-Type", "")
-        data, filename = None, "sheet.png"
+        data, filename, side_faces = None, "sheet.png", "right"
         if ctype.startswith("multipart/form-data"):
             # Parse with the standard library: no web framework, no new package.
             msg = BytesParser(policy=email_policy).parsebytes(
                 b"Content-Type: " + ctype.encode("utf-8") + b"\r\nMIME-Version: 1.0\r\n\r\n" + body
             )
             for part in msg.iter_parts() if msg.is_multipart() else []:
-                if part.get_param("name", header="content-disposition") == "sheet":
+                field_name = part.get_param("name", header="content-disposition")
+                if field_name == "sheet":
                     data = part.get_payload(decode=True)
                     filename = part.get_filename() or "sheet.png"
-                    break
+                elif field_name == "side_faces":
+                    raw_val = part.get_payload(decode=True) or b""
+                    val = raw_val.decode("utf-8", errors="ignore").strip().lower()
+                    if val in ("left", "right"):
+                        side_faces = val
         else:
             data = body  # a raw picture body works too (curl --data-binary)
         if data is None:
             self._text(400, 'no file named "sheet" in the form: choose a picture and try again')
             return
         try:
-            zipped, name = sheet_bytes_to_zip(data, filename)
+            zipped, name = sheet_bytes_to_zip(data, filename, side_faces=side_faces)
         except SheetError as err:
             self._text(400, str(err) + "\n")
             return

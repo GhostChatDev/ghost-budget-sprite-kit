@@ -63,6 +63,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - requirements-dev.txt
 - requirements.txt
 - samples.py
+- server.py
 - site/.gdignore
 - site/index.html
 - site/phaser.html

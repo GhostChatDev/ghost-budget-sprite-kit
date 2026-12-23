@@ -55,6 +55,23 @@ def build_site(out_dir: Path = OUT_DIR) -> list[str]:
         if src.is_file():
             shutil.copy2(src, out_dir / src.name)
 
+    py_out = out_dir / "py"
+    py_out.mkdir(parents=True, exist_ok=True)
+    for py_name in (
+        "blink.py",
+        "carve.py",
+        "check_views.py",
+        "faces.py",
+        "kit_api.py",
+        "palette.py",
+        "view_sheet.py",
+        "voxel_rover.py",
+    ):
+        src_py = ROOT / py_name
+        if not src_py.is_file():
+            raise FileNotFoundError(f"Missing Python kit file: {src_py}")
+        shutil.copy2(src_py, py_out / py_name)
+
     art_out = out_dir / "art"
     art_out.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []

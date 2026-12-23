@@ -96,117 +96,15 @@ def views_sheet(views: dict[str, np.ndarray], gap: int = 6) -> np.ndarray:
     return sheet
 
 
-def hollow_voxels(strip: Strip, occ: np.ndarray) -> int:
-    """Carved voxels whose strip pixel is black, which shows as a hole in the stack.
-
-    paint() gives a buried voxel the side view's colour; where the side view has
-    nothing at that spot the voxel would stay black, so the count is reported.
-    """
-    h = occ.shape[0]
-    black = np.zeros(occ.shape, dtype=bool)
-    for z in range(h):
-        band = strip.rgba[:, z * strip.slice_w : (z + 1) * strip.slice_w, :3]
-        black[z] = occ[z] & (band.max(axis=-1) == 0)
-    return int(black.sum())
-
-
-# The widest strip a game texture can be expected to hold. A sheet at photo
-# size carves into a strip far wider than this; it is built, then reported as
-# not usable, because a viewer cannot load it.
-MAX_STRIP_W = 16384
-
-# A drawn end-view pixel is lost when no side-view depth at its height keeps
-# it. Allow only a very small number of isolated mismatched pixels.
-MAX_OUTLINE_LOST_PIXELS = 4
-MAX_OUTLINE_LOST_SHARE = 0.02
-MAX_SIDE_LOST_SHARE = 0.02
-
-
-def side_pixels_lost(views: dict[str, np.ndarray]) -> int:
-    """Side pixels at heights where neither end view shows any outline."""
-    side, front, back = (views[k] != 0 for k in ("side", "front", "back"))
-    if back.shape != front.shape:
-        raise ValueError("front and back views must be the same size")
-    agree = (front | back).any(axis=1)
-    return int((side & ~agree[:, None]).sum())
-
-
-def outline_pixels_lost(views: dict[str, np.ndarray]) -> dict[str, int]:
-    """Front and mirrored-back pixels that the side view cannot retain."""
-    side = views["side"] != 0
-    heights = side.any(axis=1)
-    return {
-        f"{name}_pixels_lost": int(((views[name] != 0) & ~heights[:, None]).sum())
-        for name in ("front", "back")
-    }
+# Re-exported from kit_api so existing tests and callers keep working:
+# hollow_voxels, side_pixels_lost, outline_pixels_lost, outside_colour_counts,
+# measure_blink, strip_from_views, strip_problems, MAX_STRIP_W, etc.
+_kit_strip_problems = strip_problems
 
 
 def strip_problems(strip: Strip, checks: dict) -> list[str]:
-    """Sentences naming what makes a strip unusable. Empty means it is usable."""
-    problems = []
-    width = int(strip.rgba.shape[1])
-    height = int(strip.rgba.shape[0])
-    if width > MAX_STRIP_W:
-        problems.append(
-            f"strip is {width} px wide, over the {MAX_STRIP_W} px a texture can hold: "
-            "shrink the sheet (fewer pixels tall) and build again"
-        )
-    if height > MAX_STRIP_W:
-        problems.append(
-            f"strip is {height} px tall, over the {MAX_STRIP_W} px a texture can hold: "
-            "use fewer frames or lower --height and build again"
-        )
-    if checks["key_pixels"] != 0:
-        problems.append(f"{checks['key_pixels']} strip pixels still show the key colour")
-    if checks["hollow_voxels"] != 0:
-        problems.append(f"{checks['hollow_voxels']} carved voxels have no colour and would show as holes")
-    lost = checks.get("side_pixels_lost", 0)
-    side_total = checks.get("side_pixels", 0)
-    if "side_pixels_lost" in checks and side_total and lost > side_total * MAX_SIDE_LOST_SHARE:
-        problems.append(
-            f"{lost} of {side_total} side-view pixels are cut away because the front and back views "
-            "disagree at those heights: the views are not of the same figure"
-        )
-    for name in ("front", "back"):
-        lost = checks.get(f"{name}_pixels_lost", 0)
-        total = int(checks.get(f"{name}_pixels", 0))
-        if f"{name}_pixels" in checks and total == 0:
-            problems.append(f"the {name} view is empty: the sheet has no {name} outline to carve")
-        if f"{name}_pixels_lost" in checks and total and lost > max(MAX_OUTLINE_LOST_PIXELS, total * MAX_OUTLINE_LOST_SHARE):
-            problems.append(
-                f"{lost} of {total} {name}-view outline pixels are cut away: the side view has no matching height"
-            )
-    if int((strip.rgba[..., 3] > 0).sum()) == 0:
-        problems.append("the carve is empty: the views do not overlap anywhere")
-    return problems
-
-
-def outside_colour_counts(model: Model, rgb: np.ndarray, occ: np.ndarray) -> tuple[int, int]:
-    """Count model voxels on the outside (at least one empty 6-neighbour) and how many match colour."""
-    solid = model.solid
-    if not solid.any():
-        return 0, 0
-    pad = np.pad(solid, 1, constant_values=False)
-    exposed = solid & (
-        ~pad[:-2, 1:-1, 1:-1] | ~pad[2:, 1:-1, 1:-1]
-        | ~pad[1:-1, :-2, 1:-1] | ~pad[1:-1, 2:, 1:-1]
-        | ~pad[1:-1, 1:-1, :-2] | ~pad[1:-1, 1:-1, 2:]
-    )
-    outside = int(np.count_nonzero(exposed))
-    right = int(np.count_nonzero(exposed & occ & (rgb == model.rgb)))
-    return outside, right
-
-
-def measure_blink(occ: np.ndarray, squash: float = 0.75, spacing: float = 1.0) -> tuple[dict, int | None]:
-    """Measure thin-part vanishing at 1x, then 2x and 3x only if needed."""
-    first = blink_report(occ, scale=1, turns=64, squash=squash, spacing=spacing)
-    if first["vanishing"] == 0:
-        return first, 1
-    for scale in (2, 3):
-        report = blink_report(occ, scale=scale, turns=64, squash=squash, spacing=spacing)
-        if report["vanishing"] == 0:
-            return first, scale
-    return first, None
+    """Check strip usability using build.MAX_STRIP_W (so tests can override it)."""
+    return _kit_strip_problems(strip, checks, max_width=MAX_STRIP_W)
 
 
 def parse_clip(spec: str, frame_count: int) -> tuple[str, list[int]]:
@@ -294,25 +192,6 @@ def _merge_frame_checks(frame_checks: list[dict], frame_min_scales: list[int | N
             merged[key] = max(vals)
     merged_scale = None if any(s is None for s in frame_min_scales) else max(frame_min_scales)
     return merged, merged_scale
-
-
-def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -> tuple[Strip, np.ndarray]:
-    """Views in, packed strip and carved occupancy out.
-
-    A picture sheet has no voxel model behind it, so the carved occupancy is
-    the model: every voxel in it is a voxel the views asked for. A sheet with
-    no top view is carved from side, front and back only (see
-    carve.carve_three_views). If colours is set, reduce views before carving
-    and keep shaded pixels in the same palette.
-    """
-    if colours is not None:
-        views = one_palette(views, colours)
-    occ = carve(views) if "top" in views else carve_three_views(views)
-    if "top" in views:
-        occ, _ = repair_thin_parts(occ, views)
-    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
-    palette = np.unique(np.concatenate([view.ravel() for view in views.values()])) if colours is not None else None
-    return pack(rgb, occ, palette=palette), occ
 
 
 def build_models(
