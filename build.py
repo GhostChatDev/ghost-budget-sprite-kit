@@ -476,6 +476,10 @@ def main() -> int:
         ap.error("--colours must be between 1 and 256")
     if args.fps <= 0:
         ap.error("--fps must be positive")
+    if args.vox is not None:
+        if args.sheet:
+            ap.error("--vox cannot be combined with --sheet")
+        return _build_vox(args)
     sheets = args.sheet or []
     if args.compare_hero_estimate and len(sheets) != 1:
         ap.error("--compare-hero-estimate requires --sheet (one sheet only)")
@@ -608,6 +612,21 @@ def main() -> int:
     save_png(strip.rgba, out)
     if args.scale > 1:
         save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)
+    if args.gamemaker:
+        for gm_path in save_gamemaker_strips(strip, out):
+            print(f"gamemaker {gm_path}")
+    if args.vox_out:
+        vox_out_path = Path(args.vox_out)
+        vox_out_path.parent.mkdir(parents=True, exist_ok=True)
+        if model is not None:
+            vox_frames = [model.rgb]
+        else:
+            # Export painted voxels (fall back to carved occ if unpainted).
+            vox_frames = []
+            for focc, (_, _, frgb) in zip(frame_occs, loaded_frames):
+                vox_frames.append(np.where(focc, frgb, 0).astype(np.int32))
+        vox_out_path.write_bytes(write_vox(vox_frames))
+        print(f"vox       {vox_out_path}")
     if model is not None:
         save_png(views_sheet(views), Path(args.views) if args.views else ART / "rover_views.png")
 

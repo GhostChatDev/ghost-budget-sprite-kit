@@ -141,6 +141,14 @@ a note (also saved under `source.notes` in the JSON). Bigger mismatches are refu
 You can also cut a sheet directly in Python with `view_sheet.load_views()`, or build a multi-frame
 strip by repeating `--sheet` and adding `--clip name=0-3 --fps 8`.
 
+## Use it in your engine
+
+- **Godot** — Load `art/<name>_strip.png` and its `.json` with `sprite_stack.gd`. Run `godot --path .` for the viewer or `godot --path . res://game.tscn` for the walk-and-turn scene.
+- **Canvas** — Include `site/stack.js` and draw each slice onto a 2D canvas using the strip PNG and JSON metadata. See `site/index.html` for a minimal viewer.
+- **Phaser** — Load the strip as a spritesheet or texture atlas and pass frames to `site/stack.js` (or copy the draw loop). See `site/phaser.html`.
+- **GameMaker** — Run `python3 build.py --gamemaker` (optionally with `--sheet` or `--vox`) to also write `<name>_strip<count>.png` for each frame. If GameMaker does not split it by itself, use the strip import in its Image Editor and type the slice count and the slice size.
+- **three.js** — Export a MagicaVoxel file with `python3 build.py --vox-out model.vox` (or build straight from one with `--vox model.vox`, no carving so missing and invented are both `0`) and load it with `VOXLoader` from `three/addons/loaders/VOXLoader.js`.
+
 ## Licence
 
 None yet, on purpose: the licence is the owner's decision. Until one is added, all rights are
