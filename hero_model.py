@@ -61,4 +61,4 @@ def estimated_hero() -> Model:
         z = 26 - step
         y = 5
         rgb[z:z + 2, y:y + 2, x:x + 2] = steel
-    return Model(rgb=rgb)
+    return Model(rgb=rgb[:, ::-1])  # the face points toward the last slice row

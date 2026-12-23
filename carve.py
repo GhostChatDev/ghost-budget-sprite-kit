@@ -122,7 +122,7 @@ def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.nda
     side = views["side"]
     top = views.get("top")  # a three-view sheet has none
     front = views["front"]
-    back = views["back"]
+    back = views["back"][:, ::-1]
     for z in range(h):
         row = h - 1 - z
         for y in range(l):

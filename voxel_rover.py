@@ -127,7 +127,9 @@ def project(model: Model) -> dict[str, np.ndarray]:
                 if colour == EMPTY:
                     continue
                 top[y, x] = colour
-                side[row, y] = colour
+                if side[row, y] == EMPTY:
+                    side[row, y] = colour
                 front[row, x] = colour
-                back[row, w - 1 - x] = colour
+                if back[row, w - 1 - x] == EMPTY:
+                    back[row, w - 1 - x] = colour
     return {"top": top, "side": side, "front": front, "back": back}

@@ -265,9 +265,7 @@ def views_from_sheet(
     views = {
         "side": picture(top_row, bottom_row, standing[0][2] + pad, standing[0][3] + pad),
         "front": end_view(standing[1]),
-        # A drawn sheet shows the back looking the other way. Flip it once,
-        # here, so its columns use the same left-to-right axis as the front.
-        "back": end_view(standing[2])[:, ::-1],
+        "back": end_view(standing[2]),  # kept as drawn, looking from the rear
     }
     if has_top:
         views = {"top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad), **views}
@@ -280,7 +278,7 @@ def views_from_sheet(
     return views
 
 
-def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
+def load_views(path: str | Path, *, side_faces: str = "right", **options) -> dict[str, np.ndarray]:
     """Read a sheet file and cut it into four views.
 
     A picture that is already see-through is laid on the key colour first, so
@@ -291,7 +289,12 @@ def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
         img = ImageOps.exif_transpose(img).convert("RGBA")
         back = Image.new("RGBA", img.size, ((key >> 16) & 255, (key >> 8) & 255, key & 255, 255))
         sheet = np.asarray(Image.alpha_composite(back, img).convert("RGB"))
-    return views_from_sheet(sheet, **options)
+    if side_faces not in ("left", "right"):
+        raise ValueError("side_faces must be 'left' or 'right'")
+    views = views_from_sheet(sheet, **options)
+    if side_faces == "left":
+        views["side"] = views["side"][:, ::-1]
+    return views
 
 
 def shrink_views(views: dict[str, np.ndarray], height: int) -> dict[str, np.ndarray]:

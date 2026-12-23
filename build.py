@@ -159,10 +159,7 @@ def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -
     occ = carve(views) if "top" in views else carve_three_views(views)
     if "top" in views:
         occ, _ = repair_thin_parts(occ, views)
-    # paint() reads the original back-view orientation, not the flipped copy
-    # used by the three-view carver, so its colour columns stay aligned.
-    painted_views = {**views, "back": views["back"][:, ::-1]} if "top" not in views else views
-    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), painted_views, occ)
+    rgb = paint(Model(rgb=np.zeros(occ.shape, dtype=np.int32)), views, occ)
     palette = np.unique(np.concatenate([view.ravel() for view in views.values()])) if colours is not None else None
     return pack(rgb, occ, palette=palette), occ
 
@@ -173,6 +170,8 @@ def main() -> int:
     ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
     ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
+    ap.add_argument("--side-faces", choices=("left", "right"), default="right",
+                    help="direction the nose points in the sheet's side view")
     ap.add_argument("--compare-hero-estimate", action="store_true",
                     help="compare a sheet to the hand-shaped hero estimate (32x21x64 only)")
     ap.add_argument("--height", type=int, default=64,
@@ -199,7 +198,7 @@ def main() -> int:
         sheet_path = Path(args.sheet)
         name = sheet_path.stem.removesuffix("_views") or "sheet"
         try:
-            views = load_views(sheet_path)
+            views = load_views(sheet_path, **({"side_faces": "left"} if args.side_faces == "left" else {}))
         except ValueError as err:
             print(f"sheet refused: {err}")
             print("result    FAIL")
@@ -291,7 +290,7 @@ def main() -> int:
         "squash": 0.75,
         "spacing": 1.0,
         "source": {"w": w, "l": l, "h": h, "sheet": args.sheet, "top_view": has_top if model is None else True,
-                   "height": args.height if model is None else None},
+                   "height": args.height if model is None else None, "side_faces": args.side_faces if model is None else "right"},
         "checks": checks,
     }
     if estimate_checks is not None:
