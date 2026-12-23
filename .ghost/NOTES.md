@@ -10,10 +10,10 @@ Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducibl
 - LICENSE + start.py (one-command launcher with --check)
 - tools/release.py (reproducible zip + SHA256SUMS + checks)
 - tests/test_release.py + .github/workflows/release.yml
+- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2)
 
 ## Left
-- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2) (in progress)
-- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI
+- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI (in progress)
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
@@ -26,9 +26,11 @@ Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducibl
 - .github/workflows/release.yml
 - .gitignore
 - AGENTS.md
+- BUILD-PLAN.md
 - CLAUDE.md
 - LICENSE
 - README.md
+- REPO-DESCRIPTION.md
 - art/courier_bot_f1_views.png
 - art/courier_bot_f2_views.png
 - art/courier_bot_f3_views.png

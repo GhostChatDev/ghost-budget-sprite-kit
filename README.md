@@ -33,9 +33,11 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 | `view_sheet.py` | Cuts one four-view sheet picture into the four views (B1) |
 | `check_views.py` | Checks the four views agree before carving, one sentence per problem (B2) |
 | `palette.py` | `one_palette(views, n)`: all four views share at most n colours, before carving (B3) |
-| `build.py` | Writes the strip PNG + `.json` for the rover, or for a sheet with `--sheet`; prints the measurements; runs the thin-part repair (B4) |
+| `build.py` | Writes the strip PNG + `.json` for the rover, samples (`--sample all`), `.vox` (`--vox`, `--vox-out`), GameMaker (`--gamemaker`), or a sheet (`--sheet`); prints the measurements; runs the thin-part repair (B4) |
+| `start.py` | One-command launcher: creates `.venv`, installs `requirements.txt`, builds samples + site, serves locally and opens the browser (`--check` exits after verifying HTTP 200) |
+| `tools/release.py` | Builds a reproducible `dist/ghost-sprite-kit-<version>.zip` + `SHA256SUMS`, refusing missing `LICENSE` or unconfirmed art from `art/ORIGIN.md` |
 | `server.py` | A small upload server: a four-view sheet in, a zip with the strip and its JSON out. Refuses files over 2 MB and pictures over 4 million pixels (B7) |
-| `tests/` | 103 pytest checks (carve, view sheets, view checks, repair, sheet build, server, pixel limit) plus the Godot smoke scene |
+| `tests/` | pytest checks (carve, view sheets, view checks, repair, sheet build, samples, release, server, pixel limit) plus the Godot smoke scene and Node golden tests |
 | `sprite_stack.gd` | The Godot 4 viewer: pure `draw_plan()` maths plus `_draw()`, and the idle shift |
 | `main.gd`, `main.tscn` | A scene with a floor grid and a read-out of the strip's numbers |
 | `character.gd`, `game.gd`, `game.tscn` | A walk-and-turn character made of one stack, in a small game scene (B5) |
@@ -54,12 +56,15 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 ## Run it
 
 ```bash
-python3 -m pip install numpy pillow                       # once
+python3 start.py                                          # one-command setup, build, serve & open browser
+python3 start.py --check                                  # headless check: build, serve, fetch /, exit 0
+python3 tools/release.py --version 1.0.0                  # reproducible release zip + SHA256SUMS
+python3 -m pip install -r requirements-dev.txt            # dev setup (numpy, pillow, pytest)
 python3 build.py --scale 3                                # model -> art/
 python3 build.py --sheet art/hero_views.png               # hero sheet -> art/hero_strip.*
-python3 -m pytest tests -q                                # 103 passed
-godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS (17 checks)
-godot --headless --path . --script res://test_game.gd           # GAME: PASS (25 checks)
+python3 -m pytest tests -q                                # full Python test suite
+godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS
+godot --headless --path . --script res://test_game.gd           # GAME: PASS
 godot --path .                                            # open the viewer
 godot --path . res://game.tscn                            # open the walk-and-turn scene
 python3 server.py                                         # upload page at http://127.0.0.1:8000
@@ -151,8 +156,21 @@ strip by repeating `--sheet` and adding `--clip name=0-3 --fps 8`.
 
 ## Licence
 
-None yet, on purpose: the licence is the owner's decision. Until one is added, all rights are
-reserved.
+MIT License — see `LICENSE`. Every image's origin and confirmation status is tracked in
+`art/ORIGIN.md`.
+
+### Release and packaging
+
+`tools/release.py --version X.Y.Z` builds a reproducible zip (`dist/ghost-sprite-kit-X.Y.Z.zip`)
+with fixed timestamps, sorted entries, and `dist/SHA256SUMS`. It packs:
+- `addons/ghost_sprite_stack/` — Godot 4 addon with the confirmed `courier_bot` sample
+- `web/` — minimal standalone Canvas viewer (`stack.js`, `viewer.js`, `index.html`)
+- `python/` — core pipeline scripts and `requirements.txt`
+- `LICENSE` and `ORIGIN.md`
+
+It refuses to run if `LICENSE` is missing or if a sample is marked unconfirmed in `art/ORIGIN.md`.
+Run the manual `.github/workflows/release.yml` workflow from `main` to build, verify
+reproducibility, and create a draft GitHub release.
 
 ---
 <img src="https://ghostchat.tech/icons/ghost-code-dev.png" width="20" height="20" alt="" align="top"> Built by [Ghost Code Dev](https://ghostchat.tech)
