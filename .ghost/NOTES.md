@@ -11,9 +11,10 @@ Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducibl
 - tools/release.py (reproducible zip + SHA256SUMS + checks)
 - tests/test_release.py + .github/workflows/release.yml
 - Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2)
+- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI
 
 ## Left
-- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI (in progress)
+- (none)
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.

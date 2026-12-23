@@ -169,8 +169,7 @@ with fixed timestamps, sorted entries, and `dist/SHA256SUMS`. It packs:
 - `LICENSE` and `ORIGIN.md`
 
 It refuses to run if `LICENSE` is missing or if a sample is marked unconfirmed in `art/ORIGIN.md`.
-Run the manual `.github/workflows/release.yml` workflow from `main` to build, verify
-reproducibility, and create a draft GitHub release.
+Run it twice and compare `SHA256SUMS` to verify reproducibility before publishing a draft release.
 
 ---
 <img src="https://ghostchat.tech/icons/ghost-code-dev.png" width="20" height="20" alt="" align="top"> Built by [Ghost Code Dev](https://ghostchat.tech)
