@@ -61,3 +61,17 @@ jobs:
         run: "$GODOT --headless --path . res://tests/smoke.tscn"
       - name: rendered stack bounds and visible faces
         run: xvfb-run -a "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 --script res://tests/picture.gd
+
+  node:
+    name: web viewer golden tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: golden matrix tests
+        run: node --test tests/stack.test.mjs

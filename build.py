@@ -444,10 +444,20 @@ def main() -> int:
         name = sheet_path.stem.removesuffix("_views") or "sheet"
         loaded_frames: list[tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]] = []
         palettes: list[np.ndarray | None] = []
+        sheet_notes: list[str] = []
         for idx, sp in enumerate(sheets):
             tag = f"frame {idx}: " if len(sheets) > 1 else ""
             try:
-                fviews = load_views(Path(sp), **({"side_faces": "left"} if args.side_faces == "left" else {}))
+                fnotes: list[str] = []
+                fviews = load_views(
+                    Path(sp),
+                    notes=fnotes,
+                    **({"side_faces": "left"} if args.side_faces == "left" else {}),
+                )
+                for n in fnotes:
+                    note_line = f"{tag}{n}"
+                    sheet_notes.append(note_line)
+                    print(f"note      {note_line}")
             except ValueError as err:
                 print(f"sheet refused: {tag}{err}")
                 print("result    FAIL")
@@ -495,6 +505,7 @@ def main() -> int:
         has_top = all("top" in v for v in frame_views)
     else:
         name = "rover"
+        sheet_notes = []
         model = dune_rover()
         views = project(model)
         strip, occ = build(model) if args.colours is None else strip_from_views(views, colours=args.colours)
@@ -565,7 +576,8 @@ def main() -> int:
         "source": {"w": w, "l": l, "h": h, "sheet": sheets[0] if len(sheets) == 1 else (sheets or None),
                    "top_view": has_top if model is None else True,
                    "height": args.height if model is None else None,
-                   "side_faces": args.side_faces if model is None else "right"},
+                   "side_faces": args.side_faces if model is None else "right",
+                   **({"notes": sheet_notes} if sheet_notes else {})},
         "checks": checks,
     }
     if len(frame_strips) > 1 or clips:
