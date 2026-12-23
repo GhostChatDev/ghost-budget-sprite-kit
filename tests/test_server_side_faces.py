@@ -92,13 +92,22 @@ def test_valid_side_faces_right_forwards_notes(monkeypatch):
 
 
 def test_left_side_faces_accepted():
+    from test_view_sheet import sheet_from
+    from voxel_rover import dune_rover, project
+    import numpy as np
+
+    views = project(dune_rover())
+    views["side"] = np.ascontiguousarray(views["side"][:, ::-1])
+    buf = io.BytesIO()
+    from PIL import Image
+
+    Image.fromarray(sheet_from(views).astype(np.uint8)).save(buf, format="PNG")
     server, base = start()
     try:
-        sheet = (ROOT / "art" / "rover_views.png").read_bytes()
-        status, body = post_sheet(base, sheet, side_faces="left")
+        status, body = post_sheet(base, buf.getvalue(), filename="rover_left_views.png", side_faces="left")
         assert status == 200, body.decode(errors="replace")
         with zipfile.ZipFile(io.BytesIO(body)) as z:
-            meta = json.loads(z.read("rover_strip.json"))
+            meta = json.loads(z.read("rover_left_strip.json"))
         assert meta["source"]["side_faces"] == "left"
     finally:
         server.shutdown()
