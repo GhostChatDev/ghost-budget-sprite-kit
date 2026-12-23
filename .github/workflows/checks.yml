@@ -44,5 +44,9 @@ jobs:
         run: "$GODOT --headless --path . --import --quit"
       - name: slice maths + strip contract
         run: "$GODOT --headless --path . --script res://test_sprite_stack.gd"
+      - name: scale and pivot at multiple angles
+        run: "$GODOT --headless --path . --script res://tests/stack_scale.gd"
       - name: the game scene (walk, idle order, touch drags)
         run: "$GODOT --headless --path . --script res://test_game.gd"
+      - name: rendered stack bounds and visible faces
+        run: xvfb-run -a "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 --script res://tests/picture.gd
