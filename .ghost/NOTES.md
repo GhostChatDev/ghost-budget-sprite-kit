@@ -12,10 +12,10 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py
 - Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
 - Step 9: fit_top, MAX_RUNS guard, sheet_template.py, tests, and README
+- Step 10: kit_api.py, server.py/build.py refactor, site/build.html & worker, make_site.py
 
 ## Left
-- Step 10: kit_api.py, server.py/build.py refactor, site/build.html & worker, make_site.py (in progress)
-- Step 11: vox.py read/write, build.py --vox/--vox-out/--gamemaker, tests/test_vox.py
+- Step 11: vox.py read/write, build.py --vox/--vox-out/--gamemaker, tests/test_vox.py (in progress)
 - Step 12: Check owner decisions (LICENSE & hero pictures), start.py & release prep
 
 ## Decisions
@@ -89,7 +89,10 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/test_template.py
 - tests/test_top_fit.py
 - tests/test_view_sheet.py
+- tests/test_vox.py
+- tests/vox.check.mjs
 - tools/get_godot.sh
 - tools/make_site.py
 - view_sheet.py
+- vox.py
 - voxel_rover.py

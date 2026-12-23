@@ -290,6 +290,12 @@ def main() -> int:
     ap.add_argument("--views", default=None, help="where to save the rover's four views (default: art/rover_views.png)")
     ap.add_argument("--sample", default=None,
                     help="build a code-made sample from samples.py (or 'all')")
+    ap.add_argument("--vox", default=None,
+                    help="build a strip directly from a MagicaVoxel .vox file (no carving)")
+    ap.add_argument("--vox-out", default=None,
+                    help="also export the built voxel frames to this .vox path")
+    ap.add_argument("--gamemaker", action="store_true",
+                    help="also save <name>_strip<count>.png per frame for GameMaker strip import")
     args = ap.parse_args()
     if args.sample is not None:
         from samples import SAMPLES
