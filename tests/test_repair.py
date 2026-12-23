@@ -94,19 +94,31 @@ def test_missing_view_and_wrong_dimensions_are_refused():
         repair_thin_parts(occ, views)
 
 
-def test_rover_preserves_views_and_reports_six_unrepairable_voxels():
+def test_rover_preserves_views_and_reports_zero_unrepairable_voxels():
     model = dune_rover()
     views = project(model)
     originals = {name: view.copy() for name, view in views.items()}
     occ = carve(views)
     repaired, refused = repair_thin_parts(occ, views)
-    assert thin_parts(occ) == thin_parts(repaired) == refused == 6
+    assert thin_parts(occ) == thin_parts(repaired) == refused == 0
     assert not (support(views) & ~occ).any()
     assert np.array_equal(repaired, occ)
     assert hull_extras(model, repaired) == 39
     assert missing_voxels(model, repaired) == 0
     assert np.array_equal(build(model)[1], repaired)
     assert all(np.array_equal(views[name], originals[name]) for name in views)
+
+
+def test_old_rover_without_bumper_still_refuses_six_thin_voxels():
+    rgb = dune_rover().rgb.copy()
+    # Remove the rear bumper row (y=1, z=6..7) that touches the hull.
+    rgb[6:8, 1, 2:9] = 0
+    model = Model(rgb)
+    views = project(model)
+    occ = carve(views)
+    repaired, refused = repair_thin_parts(occ, views)
+    assert thin_parts(occ) == thin_parts(repaired) == refused == 6
+    assert np.array_equal(repaired, occ)
 
 
 def test_projected_back_aligns_with_front_after_mirroring():
@@ -125,6 +137,6 @@ def test_build_reports_refusals_in_console_and_metadata(tmp_path, monkeypatch, c
                                       "--views", str(tmp_path / "views.png")])
     assert cli.main() == 0
     checks = json.loads(out.with_suffix(".json").read_text())["checks"]
-    assert checks["repair_refused"] == checks["thin_parts"] == 6
+    assert checks["repair_refused"] == checks["thin_parts"] == 0
     assert checks["hull_extras"] == 39
-    assert "repair    refused 6 thin voxels" in capsys.readouterr().out
+    assert "repair    refused 0 thin voxels" in capsys.readouterr().out
