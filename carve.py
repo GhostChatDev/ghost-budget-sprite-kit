@@ -50,6 +50,55 @@ class Strip:
         return self.rgba[:, z * self.slice_w : (z + 1) * self.slice_w, :]
 
 
+def pad_same_size(
+    items: list[tuple[np.ndarray, np.ndarray]],
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Pad a list of (occ, rgb) volumes to a shared (H, L, W) shape.
+
+    The ground stays at the bottom (z = 0); width (x) and length (y) are centred.
+    """
+    if not items:
+        raise ValueError("need at least one frame to pad")
+    max_h = max(occ.shape[0] for occ, _ in items)
+    max_l = max(occ.shape[1] for occ, _ in items)
+    max_w = max(occ.shape[2] for occ, _ in items)
+    out: list[tuple[np.ndarray, np.ndarray]] = []
+    for i, (occ, rgb) in enumerate(items):
+        if occ.ndim != 3 or rgb.shape != occ.shape:
+            raise ValueError(f"frame {i}: occ and rgb must have the same 3D shape")
+        h, l, w = occ.shape
+        if (h, l, w) == (max_h, max_l, max_w):
+            out.append((occ, rgb))
+            continue
+        new_occ = np.zeros((max_h, max_l, max_w), dtype=bool)
+        new_rgb = np.zeros((max_h, max_l, max_w), dtype=rgb.dtype)
+        y0 = (max_l - l) // 2
+        x0 = (max_w - w) // 2
+        new_occ[:h, y0 : y0 + l, x0 : x0 + w] = occ
+        new_rgb[:h, y0 : y0 + l, x0 : x0 + w] = rgb
+        out.append((new_occ, new_rgb))
+    return out
+
+
+def pack_frames(strips: list[Strip]) -> Strip:
+    """Stack frame strips vertically into one strip (one row per frame).
+
+    All strips must share the same slice_w, slice_h and count; otherwise a
+    ValueError names the offending frame.
+    """
+    if not strips:
+        raise ValueError("need at least one frame strip to pack")
+    ref = strips[0]
+    for i, st in enumerate(strips[1:], start=1):
+        if (st.count, st.slice_w, st.slice_h) != (ref.count, ref.slice_w, ref.slice_h):
+            raise ValueError(
+                f"frame {i} does not match frame 0: got count={st.count}, slice={st.slice_w}x{st.slice_h}, "
+                f"expected count={ref.count}, slice={ref.slice_w}x{ref.slice_h}"
+            )
+    rgba = np.concatenate([st.rgba for st in strips], axis=0)
+    return Strip(rgba=rgba, count=ref.count, slice_w=ref.slice_w, slice_h=ref.slice_h)
+
+
 def _solid(view: np.ndarray) -> np.ndarray:
     return view != EMPTY
 

@@ -24,7 +24,21 @@ import numpy as np
 from PIL import Image
 
 from blink import blink_report
-from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
+from carve import (
+    Strip,
+    build,
+    carve,
+    carve_three_views,
+    count_key_pixels,
+    hull_extras,
+    missing_voxels,
+    pack,
+    pack_frames,
+    pad_same_size,
+    paint,
+    repair_thin_parts,
+    thin_parts,
+)
 from check_views import check_views
 from hero_model import estimated_hero
 from palette import one_palette
@@ -116,10 +130,16 @@ def strip_problems(strip: Strip, checks: dict) -> list[str]:
     """Sentences naming what makes a strip unusable. Empty means it is usable."""
     problems = []
     width = int(strip.rgba.shape[1])
+    height = int(strip.rgba.shape[0])
     if width > MAX_STRIP_W:
         problems.append(
             f"strip is {width} px wide, over the {MAX_STRIP_W} px a texture can hold: "
             "shrink the sheet (fewer pixels tall) and build again"
+        )
+    if height > MAX_STRIP_W:
+        problems.append(
+            f"strip is {height} px tall, over the {MAX_STRIP_W} px a texture can hold: "
+            "use fewer frames or lower --height and build again"
         )
     if checks["key_pixels"] != 0:
         problems.append(f"{checks['key_pixels']} strip pixels still show the key colour")

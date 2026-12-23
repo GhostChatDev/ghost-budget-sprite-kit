@@ -3,17 +3,17 @@
 Written by Ghost Code from the task's records after each save.
 
 ## Goal
-Godot stack stays centered and scales correctly; asymmetric views carve correctly and walking follows the nose; exposed colors and the rover tail pass regression checks; CI, animation, samples, web viewer, and sheet support are verified; browser builder, file exports, and one-command startup are ver
+Complete Step 5 review and progress, then implement and verify Steps 6-12 in order with clean commits and green CI
 
 ## Done
-- Step 3: Add faces.py, wire carve.py and build.py, add test_faces.py, update test_sheet_build.py
-- Step 4: Add rover rear bumper, blink.py, wire build.py and sprite_stack.gd, add test_blink.py, update test_repair.py
-- Rebuild art/ strips, verify tests in sandbox, commit and run check_ci
+- Check CI status on 19f770a and inspect repo state
+- Step 5: Pinned requirements, .gitignore, AGENTS.md, CLAUDE.md, get_godot.sh, safe CI workflows
 
 ## Left
-- Step 5: Pinned requirements, .gitignore, AGENTS.md, CLAUDE.md, get_godot.sh, safe CI workflows (in progress)
-- Steps 6-9: Animation frames, samples, web viewer, sheet template and top_fit
-- Steps 10-12: kit_api/builder, .vox export, start.py and release tooling
+- Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests (in progress)
+- Step 7: Five code-made samples in samples.py, art/ORIGIN.md, scenes, and tests
+- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
+- Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
