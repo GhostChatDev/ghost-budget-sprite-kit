@@ -101,12 +101,14 @@ func run_checks() -> void:
 	root.add_child(main)
 	var stack: Node = main.get_node("stack")
 	ok(stack.loaded, "the viewer loaded the strip (%s)" % stack.load_error)
-	var metadata = JSON.parse_string(FileAccess.get_file_as_string("res://art/hero_strip.json"))
+	var metadata = JSON.parse_string(FileAccess.get_file_as_string(stack.meta_path))
 	var expected_from_json: int = -1
+	var expected_frames: int = 1
 	if metadata is Dictionary:
 		expected_from_json = int(metadata.get("count", -1))
-	ok(expected_from_json > 0, "hero strip JSON has a positive slice count (%d)" % expected_from_json)
-	ok(stack.count == expected_from_json, "viewer count matches hero strip JSON (%d)" % expected_from_json)
+		expected_frames = maxi(1, int(metadata.get("frames", 1)))
+	ok(expected_from_json > 0, "strip JSON has a positive slice count (%d)" % expected_from_json)
+	ok(stack.count == expected_from_json, "viewer count matches strip JSON (%d)" % expected_from_json)
 	# The JSON names the strip's own size as well as its slice count. Both must
 	# match the PNG that is really on disk, so a strip with the wrong number of
 	# slices cannot pass just because the JSON was written from it.
@@ -116,8 +118,8 @@ func run_checks() -> void:
 		"the JSON's strip size matches the PNG on disk (%dx%d)" % [stack.strip.get_width(), stack.strip.get_height()])
 	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
 		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
-	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,
-		"strip height is slice_h = %d" % stack.slice_h)
+	ok(stack.strip != null and stack.strip.get_height() == expected_frames * stack.slice_h,
+		"strip height is frames * slice_h = %d" % (expected_frames * stack.slice_h))
 
 	var plan: Array = stack.draw_plan(0.7)
 	ok(plan.size() == stack.count, "draw plan has one entry per slice (%d)" % plan.size())
