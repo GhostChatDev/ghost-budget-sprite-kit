@@ -9,10 +9,10 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - Check CI status on 19f770a and inspect repo state
 - Step 5: Pinned requirements, .gitignore, AGENTS.md, CLAUDE.md, get_godot.sh, safe CI workflows
 - Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests
+- Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py
 
 ## Left
-- Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py (in progress)
-- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
+- Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py (in progress)
 - Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs
 
 ## Decisions
@@ -59,6 +59,8 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - requirements-dev.txt
 - requirements.txt
 - samples.py
+- site/.gdignore
+- site/stack.js
 - sprite_stack.gd
 - tests/picture.gd
 - tests/stack_scale.gd

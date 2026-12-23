@@ -24,6 +24,7 @@ const METRICS := {
 @export var spin: bool = true
 @export var handle_input: bool = true    # false when a character drives the stack
 @export var idle_frames: int = 3         # length of the idle loop, in frames
+@export var outline: bool = false        # 4-way black outline matching site/stack.js
 
 var strip: Texture2D = null
 var count: int = 0
@@ -254,7 +255,15 @@ func draw_plan(at: float) -> Array:
 
 func _draw() -> void:
 	draw_count += 1
-	for item in draw_plan(turn):
+	var slices := draw_plan(turn)
+	if outline and strip != null:
+		var offsets := [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]
+		for off in offsets:
+			var shift := Transform2D(0.0, off * float(pixel_scale))
+			for item in slices:
+				draw_set_transform_matrix(shift * item["xform"])
+				draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"], Color.BLACK)
+	for item in slices:
 		draw_set_transform_matrix(item["xform"])
 		draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"])
 	draw_set_transform_matrix(Transform2D.IDENTITY)
