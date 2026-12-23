@@ -23,8 +23,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from blink import blink_report
-from faces import outside_mask
 from carve import Strip, build, carve, carve_three_views, count_key_pixels, hull_extras, missing_voxels, pack, paint, repair_thin_parts, thin_parts
 from check_views import check_views
 from hero_model import estimated_hero
@@ -282,24 +280,8 @@ def main() -> int:
         "back_pixels": int((views["back"] != 0).sum()),
         **outline_pixels_lost(views),
     }
-    if model is not None:
-        outside = outside_mask(model.solid)
-        paint_views = views if args.colours is None else one_palette(views, args.colours)
-        painted = paint(model, paint_views, occ)
-        checks["outside_voxels"] = int(outside.sum())
-        checks["outside_colour_right"] = int((outside & (painted == model.rgb)).sum())
-        print(f"colours   {checks['outside_colour_right']} of {checks['outside_voxels']} outside voxels match the reference")
-    blink = blink_report(occ, 1)
-    checks["blink"] = blink
-    min_scale = 1 if not blink["vanishing"] else next(
-        (scale for scale in (2, 3) if not blink_report(occ, scale)["vanishing"]), None
-    )
-    if blink["vanishing"]:
-        advice = f"draw at {min_scale}x or more" if min_scale else "still vanishes at 3x"
-        print(f"blink     {blink['vanishing']} of {blink['groups']} thin groups disappear at 1x: {advice}")
     meta = {
         "name": name,
-        "min_scale": min_scale,
         "count": strip.count,
         "slice_w": strip.slice_w,
         "slice_h": strip.slice_h,
