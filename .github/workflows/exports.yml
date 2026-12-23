@@ -24,25 +24,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --quiet numpy pillow
+      - run: python3 -m pip install --quiet -r requirements.txt
       - name: build the strips the viewer reads
         run: python3 build.py
       - name: install godot + export templates
-        run: |
-          V=$GODOT_VERSION
-          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x "/tmp/godot/Godot_v$V-stable_linux.x86_64"
-          echo "GODOT=/tmp/godot/Godot_v$V-stable_linux.x86_64" >> "$GITHUB_ENV"
-          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_export_templates.tpz"
-          mkdir -p ~/.local/share/godot/export_templates
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/$V.stable
-          rm /tmp/templates.tpz /tmp/godot.zip
+        run: bash tools/get_godot.sh "$GODOT_VERSION" --templates
       - name: import assets
         run: "$GODOT --headless --path . --import --quit"
       - name: scene smoke test (first)
@@ -94,7 +86,7 @@ jobs:
           echo "ALL PRESETS EXPORTED"
       - name: web build on a phone (no sideways scroll)
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright@1.58.2
           npx playwright install --with-deps chromium
           (cd build/web && python3 -m http.server 3000 &)
           sleep 2
