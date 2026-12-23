@@ -6,12 +6,11 @@ Written by Ghost Code from the task's records after each save.
 Godot stack stays centered and scales correctly; asymmetric views carve correctly and walking follows the nose; exposed colors and the rover tail pass regression checks; CI, animation, samples, web viewer, and sheet support are verified; browser builder, file exports, and one-command startup are ver
 
 ## Done
-- (none)
+- Step 3: Add faces.py, wire carve.py and build.py, add test_faces.py, update test_sheet_build.py
+- Step 4: Add rover rear bumper, blink.py, wire build.py and sprite_stack.gd, add test_blink.py, update test_repair.py
 
 ## Left
-- Step 3: Add faces.py, wire carve.py and build.py, add test_faces.py, update test_sheet_build.py (in progress)
-- Step 4: Add rover rear bumper, blink.py, wire build.py and sprite_stack.gd, add test_blink.py, update test_repair.py
-- Rebuild art/ strips, verify tests in sandbox, commit and run check_ci
+- Rebuild art/ strips, verify tests in sandbox, commit and run check_ci (in progress)
 - Improve CI, animation, samples, web viewer, and sheets (5–9)
 - Add browser builder, exports, and startup (10–12)
 
@@ -22,6 +21,11 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 ## Files touched
 - .github/workflows/checks.yml
 - .github/workflows/ghost-screenshots.yml
+- art/hero_strip.json
+- art/hero_strip.png
+- art/rover_strip.json
+- art/rover_strip.png
+- art/rover_views.png
 - blink.py
 - build.py
 - carve.py
