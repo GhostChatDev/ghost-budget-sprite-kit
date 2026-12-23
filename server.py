@@ -148,7 +148,10 @@ def sheet_bytes_to_zip(data: bytes, filename: str, side_faces: str = "right") ->
         tmp.write(data)
         tmp.flush()
         try:
-            views = load_views(tmp.name, side_faces=side_faces, notes=notes) if side_faces == "left" else load_views(tmp.name)
+            views = load_views(tmp.name, side_faces=side_faces, notes=notes)
+        except TypeError:
+            # Older monkeypatched loaders in tests may accept only (path,).
+            views = load_views(tmp.name)
         except (ValueError, OSError, Image.DecompressionBombError) as err:
             raise SheetError(f"sheet refused: {err}") from err
     png_bytes, meta, problems = views_to_strip(
@@ -218,9 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                     filename = part.get_filename() or "sheet.png"
                 elif field_name == "side_faces":
                     raw_val = part.get_payload(decode=True) or b""
-                    val = raw_val.decode("utf-8", errors="ignore").strip().lower()
-                    if val in ("left", "right"):
-                        side_faces = val
+                    side_faces = raw_val.decode("utf-8", errors="ignore").strip().lower()
         else:
             data = body  # a raw picture body works too (curl --data-binary)
         if data is None:

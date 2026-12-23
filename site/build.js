@@ -170,8 +170,16 @@ function handleResult(msg) {
     resultCard.classList.remove("hidden");
     hudInfo.textContent = `${msg.meta.count} slices · ${msg.meta.slice_w}×${msg.meta.slice_h}`;
     const noteText = Array.isArray(msg.notes) && msg.notes.length ? ` Notes: ${msg.notes.join(" ")}` : "";
-    summaryEl.textContent = `Built ${name}: ${msg.meta.count} slices of ${msg.meta.slice_w}×${msg.meta.slice_h} px (${msg.meta.strip_w}×${msg.meta.strip_h} strip).${noteText}`;
-    setStatus("Done. Drag the preview to spin, or download your files.", "ok");
+    const wideWarn = Number(msg.meta.strip_w) > 4096
+      ? ` Warning: strip is ${msg.meta.strip_w} px wide; some phones cannot show textures wider than 4096 px.`
+      : "";
+    summaryEl.textContent = `Built ${name}: ${msg.meta.count} slices of ${msg.meta.slice_w}×${msg.meta.slice_h} px (${msg.meta.strip_w}×${msg.meta.strip_h} strip).${noteText}${wideWarn}`;
+    setStatus(
+      wideWarn
+        ? "Done, with a warning: this strip is wider than 4096 px and some phones may not show it."
+        : "Done. Drag the preview to spin, or download your files.",
+      "ok",
+    );
     resize();
   };
   img.onerror = () => {
