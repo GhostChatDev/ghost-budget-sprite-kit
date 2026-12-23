@@ -9,9 +9,9 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 - (none)
 
 ## Left
-- Steps 1–4: Fix Godot drawing, directions, colors, and rover (in progress)
-- Steps 5–9: Improve CI, add animation, samples, web viewer, and sheet support
-- Steps 10–12: Add browser builder, export formats, and release setup
+- Fix drawing, view directions, colors, and rover (1–4) (in progress)
+- Improve CI, animation, samples, web viewer, and sheets (5–9)
+- Add browser builder, exports, and release setup (10–12)
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
@@ -19,6 +19,7 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 
 ## Files touched
 - .github/workflows/checks.yml
+- .github/workflows/ghost-screenshots.yml
 - game.gd
 - game.tscn
 - main.gd
@@ -27,3 +28,6 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 - tests/picture.gd
 - tests/stack_scale.gd
 - tests/stack_scale.gd.uid
+- tests/test_check_views.py
+- tests/test_hero_model.py
+- tests/test_view_sheet.py

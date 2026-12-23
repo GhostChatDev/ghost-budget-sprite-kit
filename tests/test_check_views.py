@@ -74,10 +74,10 @@ def test_a_wrong_facing_is_found_even_with_blank_padding_around_the_view():
     assert any(p.startswith("the top view faces the other way") for p in problems)
 
     views = project(dune_rover())
-    for name in ("front", "back"):
-        views[name] = views[name].copy()
-        views[name][:, :4] = 0
-    views["back"] = np.hstack([np.zeros((views["back"].shape[0], 1), dtype=views["back"].dtype), views["back"][:, ::-1]])
+    front = views["front"].copy()
+    front[:, :4] = 0
+    views["front"] = front
+    views["back"] = np.pad(front, ((0, 0), (1, 0)))  # wrong: not mirrored
     assert any(p.startswith("the back view faces the wrong way") for p in check_views(views))
 
 
@@ -91,11 +91,12 @@ def test_a_top_view_at_the_wrong_scale_is_named():
 def test_a_back_view_mirrored_the_wrong_way_is_named():
     # a figure that is not left-right symmetric, so the mirror is visible
     views = project(dune_rover())
-    for name in ("front", "back"):
-        views[name] = views[name].copy()
-        views[name][:, :4] = 0  # lopsided: the left of the figure is cut away
-        views[name][:, 0] = views[name][:, 0]
-    views["back"] = views["back"][:, ::-1]
+    front = views["front"].copy()
+    front[:, :4] = 0
+    views["front"] = front
+    views["back"] = front.copy()  # wrong: not mirrored
+    assert not any(p.startswith("the back view faces the wrong way")
+                   for p in check_views({**views, "back": front[:, ::-1]}))
     problems = check_views(views)
     assert any(p.startswith("the back view faces the wrong way") for p in problems)
 
@@ -104,7 +105,7 @@ def test_a_feature_at_a_different_height_is_named():
     views = project(dune_rover())
     lamp = 0xFFD166
     # move the whole lamp-coloured part of the back view 3 px down
-    back = views["back"].copy()
+    back = views["front"][:, ::-1].copy()  # same lamp visible on both ends in this fixture
     mask = back == lamp
     back[mask] = 0
     back[3:][mask[:-3]] = lamp
