@@ -315,6 +315,22 @@ def views_from_sheet(
     return views
 
 
+def load_views_from_rgb(
+    sheet: np.ndarray,
+    *,
+    side_faces: str = "right",
+    notes: list[str] | None = None,
+    **options,
+) -> dict[str, np.ndarray]:
+    """Cut an RGB numpy array into four views with direction handling."""
+    if side_faces not in ("left", "right"):
+        raise ValueError("side_faces must be 'left' or 'right'")
+    views = views_from_sheet(sheet, fit=True, notes=notes, **options)
+    if side_faces == "left":
+        views["side"] = views["side"][:, ::-1]
+    return views
+
+
 def load_views(
     path: str | Path,
     *,
@@ -332,12 +348,7 @@ def load_views(
         img = ImageOps.exif_transpose(img).convert("RGBA")
         back = Image.new("RGBA", img.size, ((key >> 16) & 255, (key >> 8) & 255, key & 255, 255))
         sheet = np.asarray(Image.alpha_composite(back, img).convert("RGB"))
-    if side_faces not in ("left", "right"):
-        raise ValueError("side_faces must be 'left' or 'right'")
-    views = views_from_sheet(sheet, fit=True, notes=notes, **options)
-    if side_faces == "left":
-        views["side"] = views["side"][:, ::-1]
-    return views
+    return load_views_from_rgb(sheet, side_faces=side_faces, notes=notes, **options)
 
 
 def shrink_views(views: dict[str, np.ndarray], height: int) -> dict[str, np.ndarray]:

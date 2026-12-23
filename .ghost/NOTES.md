@@ -11,9 +11,12 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests
 - Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py
 - Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
+- Step 9: fit_top, MAX_RUNS guard, sheet_template.py, tests, and README
 
 ## Left
-- Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs (in progress)
+- Step 10: kit_api.py, server.py/build.py refactor, site/build.html & worker, make_site.py (in progress)
+- Step 11: vox.py read/write, build.py --vox/--vox-out/--gamemaker, tests/test_vox.py
+- Step 12: Check owner decisions (LICENSE & hero pictures), start.py & release prep
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
@@ -54,6 +57,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - game.gd
 - game.tscn
 - index.html
+- kit_api.py
 - main.gd
 - main.tscn
 - requirements-dev.txt
@@ -82,4 +86,5 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/test_view_sheet.py
 - tools/get_godot.sh
 - tools/make_site.py
+- view_sheet.py
 - voxel_rover.py

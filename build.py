@@ -42,6 +42,20 @@ from carve import (
 )
 from check_views import check_views
 from hero_model import estimated_hero
+from kit_api import (
+    MAX_OUTLINE_LOST_PIXELS,
+    MAX_OUTLINE_LOST_SHARE,
+    MAX_SIDE_LOST_SHARE,
+    MAX_STRIP_W,
+    hollow_voxels,
+    measure_blink,
+    outline_pixels_lost,
+    outside_colour_counts,
+    side_pixels_lost,
+    strip_from_views,
+    strip_problems,
+    views_to_strip,
+)
 from palette import one_palette
 from view_sheet import load_views, shrink_views
 from voxel_rover import KEY, Model, dune_rover, project
