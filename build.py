@@ -327,7 +327,7 @@ def main() -> int:
         ap.error("--fps must be positive")
     sheets = args.sheet or []
     if args.compare_hero_estimate and len(sheets) != 1:
-        ap.error("--compare-hero-estimate requires a single --sheet")
+        ap.error("--compare-hero-estimate requires --sheet (one sheet only)")
 
     # --sheet is always a picture to read. A missing or mistyped path is an
     # error, never a place to write: it must never leave a stand-in picture
