@@ -194,6 +194,93 @@ def measure_blink(occ: np.ndarray, squash: float = 0.75, spacing: float = 1.0) -
     return first, None
 
 
+def parse_clip(spec: str, frame_count: int) -> tuple[str, list[int]]:
+    """Parse --clip name=start-end or name=0,1,2 into (name, frame_indices)."""
+    if "=" not in spec:
+        raise ValueError(f"clip '{spec}' must look like name=0-3")
+    name, raw = spec.split("=", 1)
+    name = name.strip()
+    if not name:
+        raise ValueError(f"clip '{spec}' has an empty name")
+    indices: list[int] = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a_str, b_str = part.split("-", 1)
+            a, b = int(a_str), int(b_str)
+            if a > b:
+                raise ValueError(f"clip '{name}' range {part} goes backwards")
+            indices.extend(range(a, b + 1))
+        else:
+            indices.append(int(part))
+    if not indices:
+        raise ValueError(f"clip '{name}' has no frame indices")
+    bad = [i for i in indices if i < 0 or i >= frame_count]
+    if bad:
+        raise ValueError(f"clip '{name}' references frame(s) {bad} outside 0..{frame_count - 1}")
+    return name, indices
+
+
+def _checks_for_frame(
+    strip: Strip,
+    occ: np.ndarray,
+    views: dict[str, np.ndarray],
+    model: Model | None,
+    blink_1x: dict,
+) -> dict:
+    """Measure all checks for a single frame."""
+    outside_voxels = None
+    outside_colour_right = None
+    if model is not None:
+        painted_rgb = paint(model, views, occ)
+        outside_voxels, outside_colour_right = outside_colour_counts(model, painted_rgb, occ)
+    c = {
+        "missing_voxels": missing_voxels(model, occ) if model is not None else None,
+        "hull_extras": hull_extras(model, occ) if model is not None else None,
+        "thin_parts": thin_parts(occ),
+        "repair_refused": thin_parts(occ) if "top" in views else None,
+        "key_pixels": count_key_pixels(strip),
+        "hollow_voxels": hollow_voxels(strip, occ),
+        "side_pixels": int((views["side"] != 0).sum()),
+        "side_pixels_lost": side_pixels_lost(views),
+        "front_pixels": int((views["front"] != 0).sum()),
+        "back_pixels": int((views["back"] != 0).sum()),
+        "blink": blink_1x,
+        **outline_pixels_lost(views),
+    }
+    if model is not None:
+        c["outside_voxels"] = outside_voxels
+        c["outside_colour_right"] = outside_colour_right
+    return c
+
+
+def _merge_frame_checks(frame_checks: list[dict], frame_min_scales: list[int | None]) -> tuple[dict, int | None]:
+    """Keep check names and take the largest numeric value across frames."""
+    if len(frame_checks) == 1:
+        return frame_checks[0], frame_min_scales[0]
+    merged: dict = {}
+    for key in frame_checks[0]:
+        vals = [fc[key] for fc in frame_checks]
+        if key == "blink":
+            merged[key] = {
+                "groups": max(v["groups"] for v in vals),
+                "vanishing": max(v["vanishing"] for v in vals),
+                "worst_turns": max(v["worst_turns"] for v in vals),
+                "turns": vals[0]["turns"],
+                "scale": vals[0]["scale"],
+            }
+        elif all(v is None for v in vals):
+            merged[key] = None
+        elif any(v is None for v in vals):
+            merged[key] = max(v for v in vals if v is not None)
+        else:
+            merged[key] = max(vals)
+    merged_scale = None if any(s is None for s in frame_min_scales) else max(frame_min_scales)
+    return merged, merged_scale
+
+
 def strip_from_views(views: dict[str, np.ndarray], colours: int | None = None) -> tuple[Strip, np.ndarray]:
     """Views in, packed strip and carved occupancy out.
 
@@ -218,7 +305,12 @@ def main() -> int:
     ap.add_argument("--out", default=None, help="strip PNG (default: art/<name>_strip.png)")
     ap.add_argument("--json", default=None, help="JSON beside it (default: same name as the strip)")
     ap.add_argument("--scale", type=int, default=1, help="also save an enlarged copy")
-    ap.add_argument("--sheet", default=None, help="cut the views from this sheet picture instead of the rover")
+    ap.add_argument("--sheet", action="append", default=None,
+                    help="cut the views from this sheet picture instead of the rover (repeat for animation frames)")
+    ap.add_argument("--clip", action="append", default=[],
+                    help="named animation clip, e.g. --clip walk=0-3 (repeatable)")
+    ap.add_argument("--fps", type=int, default=8,
+                    help="playback frames per second for multi-frame strips (default 8)")
     ap.add_argument("--side-faces", choices=("left", "right"), default="right",
                     help="direction the nose points in the sheet's side view")
     ap.add_argument("--compare-hero-estimate", action="store_true",
@@ -231,59 +323,101 @@ def main() -> int:
     args = ap.parse_args()
     if args.colours is not None and not 1 <= args.colours <= 256:
         ap.error("--colours must be between 1 and 256")
-    if args.compare_hero_estimate and not args.sheet:
-        ap.error("--compare-hero-estimate requires --sheet")
+    if args.fps <= 0:
+        ap.error("--fps must be positive")
+    sheets = args.sheet or []
+    if args.compare_hero_estimate and len(sheets) != 1:
+        ap.error("--compare-hero-estimate requires a single --sheet")
 
     # --sheet is always a picture to read. A missing or mistyped path is an
     # error, never a place to write: it must never leave a stand-in picture
     # where the person's own sheet should be. --views is where the rover's
     # views are saved.
-    if args.sheet and not Path(args.sheet).is_file():
-        print(f"no sheet at {args.sheet}: give the path of a four-view picture that exists")
-        print("result    FAIL")
-        return 2
+    for sp in sheets:
+        if not Path(sp).is_file():
+            print(f"no sheet at {sp}: give the path of a four-view picture that exists")
+            print("result    FAIL")
+            return 2
 
-    if args.sheet:
-        sheet_path = Path(args.sheet)
+    if sheets:
+        sheet_path = Path(sheets[0])
         name = sheet_path.stem.removesuffix("_views") or "sheet"
-        try:
-            views = load_views(sheet_path, **({"side_faces": "left"} if args.side_faces == "left" else {}))
-        except ValueError as err:
-            print(f"sheet refused: {err}")
-            print("result    FAIL")
-            return 1
-        # A sheet at photo size would carve into a strip thousands of pixels
-        # wide. The views are cut down to sprite size first, by the same factor
-        # for every view, so they still agree on length and width.
-        # A sheet whose views disagree is refused here, before any carving. It is
-        # checked at full size: shrinking first rounds a small mistake away.
-        disagree = check_views(views)
-        if disagree:
-            for sentence in disagree:
-                print(f"sheet refused: {sentence}")
-            print("result    FAIL")
-            return 1
-        views = shrink_views(views, args.height)
-        # The strip's width is known from the views alone (slices x slice
-        # width). A sheet too big for a texture is refused here, before any
-        # carving, so no unusable strip picture is left behind as if it were
-        # a result.
-        too_wide = views["side"].shape[0] * views["front"].shape[1]
-        if too_wide > MAX_STRIP_W:
-            print(f"problem   strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
-                  "lower --height and build again")
-            print("result    FAIL")
-            return 1
-        strip, occ = strip_from_views(views, colours=args.colours)
+        loaded_frames: list[tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]] = []
+        palettes: list[np.ndarray | None] = []
+        for idx, sp in enumerate(sheets):
+            tag = f"frame {idx}: " if len(sheets) > 1 else ""
+            try:
+                fviews = load_views(Path(sp), **({"side_faces": "left"} if args.side_faces == "left" else {}))
+            except ValueError as err:
+                print(f"sheet refused: {tag}{err}")
+                print("result    FAIL")
+                return 1
+            disagree = check_views(fviews)
+            if disagree:
+                for sentence in disagree:
+                    print(f"sheet refused: {tag}{sentence}")
+                print("result    FAIL")
+                return 1
+            fviews = shrink_views(fviews, args.height)
+            too_wide = fviews["side"].shape[0] * fviews["front"].shape[1]
+            if too_wide > MAX_STRIP_W:
+                print(f"problem   {tag}strip would be {too_wide} px wide, over the {MAX_STRIP_W} px a texture can hold: "
+                      "lower --height and build again")
+                print("result    FAIL")
+                return 1
+            if args.colours is not None:
+                fviews = one_palette(fviews, args.colours)
+                fpal = np.unique(np.concatenate([view.ravel() for view in fviews.values()]))
+            else:
+                fpal = None
+            focc = carve(fviews) if "top" in fviews else carve_three_views(fviews)
+            if "top" in fviews:
+                focc, _ = repair_thin_parts(focc, fviews)
+            frgb = paint(Model(rgb=np.zeros(focc.shape, dtype=np.int32)), fviews, focc)
+            loaded_frames.append((fviews, focc, frgb))
+            palettes.append(fpal)
+
+        if len(loaded_frames) > 1:
+            padded = pad_same_size([(occ_i, rgb_i) for _, occ_i, rgb_i in loaded_frames])
+            frame_strips = [pack(rgb_i, occ_i, palette=pal_i) for (occ_i, rgb_i), pal_i in zip(padded, palettes)]
+            frame_occs = [occ_i for occ_i, _ in padded]
+            strip = pack_frames(frame_strips)
+            views = loaded_frames[0][0]
+            occ = frame_occs[0]
+        else:
+            views, occ, frgb = loaded_frames[0]
+            frame_strips = [pack(frgb, occ, palette=palettes[0])]
+            frame_occs = [occ]
+            strip = frame_strips[0]
+        frame_views = [v for v, _, _ in loaded_frames]
         h, l, w = occ.shape  # carve returns (height, length, width)
         model = None
-        has_top = "top" in views
+        has_top = all("top" in v for v in frame_views)
     else:
         name = "rover"
         model = dune_rover()
         views = project(model)
         strip, occ = build(model) if args.colours is None else strip_from_views(views, colours=args.colours)
+        frame_strips = [strip]
+        frame_occs = [occ]
+        frame_views = [views]
         w, l, h = model.size
+
+    if len(frame_strips) > 1 and int(strip.rgba.shape[0]) > MAX_STRIP_W:
+        print(f"problem   strip would be {int(strip.rgba.shape[0])} px tall, over the {MAX_STRIP_W} px a texture can hold: "
+              "use fewer frames or lower --height and build again")
+        print("result    FAIL")
+        return 1
+
+    clips: dict[str, list[int]] = {}
+    for spec in args.clip:
+        try:
+            cname, cidx = parse_clip(spec, len(frame_strips))
+        except ValueError as err:
+            print(f"problem   {err}")
+            print("result    FAIL")
+            return 1
+        clips[cname] = cidx
 
     estimate_checks = None
     if args.compare_hero_estimate:
@@ -311,35 +445,13 @@ def main() -> int:
     if model is not None:
         save_png(views_sheet(views), Path(args.views) if args.views else ART / "rover_views.png")
 
-    # missing_voxels and hull_extras compare the carve with a model that was
-    # built first. A sheet has no such model, so those two numbers are unknown
-    # (null), not zero. The three that need only the views are still measured.
-    blink_1x, min_scale = measure_blink(occ, squash=0.75, spacing=1.0)
-    outside_voxels = None
-    outside_colour_right = None
-    if model is not None:
-        painted_rgb = paint(model, views, occ)
-        outside_voxels, outside_colour_right = outside_colour_counts(model, painted_rgb, occ)
-
-    checks = {
-        "missing_voxels": missing_voxels(model, occ) if model is not None else None,
-        "hull_extras": hull_extras(model, occ) if model is not None else None,
-        "thin_parts": thin_parts(occ),
-        # Four-view builds have exhausted every supported repair at this point.
-        # Three-view sheets cannot authorize four-view thickening.
-        "repair_refused": thin_parts(occ) if "top" in views else None,
-        "key_pixels": count_key_pixels(strip),
-        "hollow_voxels": hollow_voxels(strip, occ),
-        "side_pixels": int((views["side"] != 0).sum()),
-        "side_pixels_lost": side_pixels_lost(views),
-        "front_pixels": int((views["front"] != 0).sum()),
-        "back_pixels": int((views["back"] != 0).sum()),
-        "blink": blink_1x,
-        **outline_pixels_lost(views),
-    }
-    if model is not None:
-        checks["outside_voxels"] = outside_voxels
-        checks["outside_colour_right"] = outside_colour_right
+    frame_checks_list: list[dict] = []
+    frame_min_scales: list[int | None] = []
+    for fstrip, focc, fviews in zip(frame_strips, frame_occs, frame_views):
+        fb, fscale = measure_blink(focc, squash=0.75, spacing=1.0)
+        frame_min_scales.append(fscale)
+        frame_checks_list.append(_checks_for_frame(fstrip, focc, fviews, model, fb))
+    checks, min_scale = _merge_frame_checks(frame_checks_list, frame_min_scales)
     meta = {
         "name": name,
         "count": strip.count,
@@ -350,10 +462,17 @@ def main() -> int:
         "squash": 0.75,
         "spacing": 1.0,
         "min_scale": min_scale,
-        "source": {"w": w, "l": l, "h": h, "sheet": args.sheet, "top_view": has_top if model is None else True,
-                   "height": args.height if model is None else None, "side_faces": args.side_faces if model is None else "right"},
+        "source": {"w": w, "l": l, "h": h, "sheet": sheets[0] if len(sheets) == 1 else (sheets or None),
+                   "top_view": has_top if model is None else True,
+                   "height": args.height if model is None else None,
+                   "side_faces": args.side_faces if model is None else "right"},
         "checks": checks,
     }
+    if len(frame_strips) > 1 or clips:
+        meta["frames"] = len(frame_strips)
+        meta["fps"] = args.fps
+    if clips:
+        meta["clips"] = clips
     if estimate_checks is not None:
         meta["hero_estimate_comparison"] = estimate_checks
     json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -363,7 +482,8 @@ def main() -> int:
         print(f"model     {w}x{l}x{h}, {int(model.solid.sum())} solid voxels")
         print(f"carved    {int(occ.sum())} voxels, missing {c['missing_voxels']}, invented {c['hull_extras']}")
     else:
-        print(f"sheet     {args.sheet} ({'four views' if has_top else 'side, front and back only, no top view'})")
+        sheet_label = sheets[0] if len(sheets) == 1 else f"{len(sheets)} sheets"
+        print(f"sheet     {sheet_label} ({'four views' if has_top else 'side, front and back only, no top view'})")
         print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
         print("checks    missing unknown (no source model)")
     if estimate_checks is not None:
@@ -392,9 +512,16 @@ def main() -> int:
     if c["thin_parts"] > 0:
         print(f"look at   {c['thin_parts']} voxels are only one pixel thick and may blink as the stack turns")
     ok = c["missing_voxels"] in (0, None) and meta["strip_w"] == strip.count * strip.slice_w
-    for sentence in strip_problems(strip, c):
-        print(f"problem   {sentence}")
-        ok = False
+    for idx, (fstrip, fc) in enumerate(zip(frame_strips, frame_checks_list)):
+        prefix = f"frame {idx}: " if len(frame_strips) > 1 else ""
+        for sentence in strip_problems(fstrip, fc):
+            print(f"problem   {prefix}{sentence}")
+            ok = False
+    if len(frame_strips) > 1:
+        for sentence in strip_problems(strip, c):
+            if "tall" in sentence:
+                print(f"problem   {sentence}")
+                ok = False
     print("result    " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
