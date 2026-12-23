@@ -48,8 +48,8 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 
 ## Requirements
 
-- Python 3.11 or newer, with `numpy` and `pillow`
-- Godot 4.4 or newer (tested on 4.7.2) for the viewer — optional: the strip is a plain PNG
+- Python 3.12 or newer. Godot 4.4.1 or newer. CI runs 4.4.1 and 4.7.2. Exports are built with 4.7.2.
+- Python packages: pinned in `requirements.txt` (`numpy`, `pillow`) and `requirements-dev.txt` (`pytest`)
 
 ## Run it
 

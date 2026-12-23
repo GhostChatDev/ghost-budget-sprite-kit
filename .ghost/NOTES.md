@@ -21,9 +21,12 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 
 ## Files touched
 - .github/workflows/checks.yml
+- .github/workflows/exports.yml
 - .github/workflows/ghost-screenshots.yml
 - .gitignore
+- AGENTS.md
 - CLAUDE.md
+- README.md
 - art/hero_strip.json
 - art/hero_strip.png
 - art/rover_strip.json
@@ -32,6 +35,7 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 - blink.py
 - build.py
 - carve.py
+- export_presets.cfg
 - faces.py
 - game.gd
 - game.tscn
