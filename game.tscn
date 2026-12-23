@@ -18,9 +18,9 @@ script = ExtResource("2_char")
 
 [node name="stack" type="Node2D" parent="hero"]
 script = ExtResource("3_stack")
-strip_path = "res://art/hero_strip.png"
-meta_path = "res://art/hero_strip.json"
-pixel_scale = 3
+strip_path = "res://art/courier_bot_strip.png"
+meta_path = "res://art/courier_bot_strip.json"
+pixel_scale = 4
 spin = false
 handle_input = false
 idle_frames = 3

@@ -71,8 +71,8 @@ def courier_bot() -> list[Model]:
         _box(rgb, 7, 9, right_y, right_y + 3, 0, 1, SLATE)
         _box(rgb, 7, 9, right_y + 1, right_y + 2, 2, 6 + bob, STEEL)
 
-        # Hip block connecting both legs cleanly
-        _box(rgb, 2, 9, 4, 7, 6 + bob, 8 + bob, SLATE)
+        # Hip block connecting both legs cleanly (same y span as torso)
+        _box(rgb, 2, 9, 3, 8, 6 + bob, 8 + bob, SLATE)
         # Torso
         _box(rgb, 2, 9, 3, 8, 9 + bob, 14 + bob, WHITE)
         _box(rgb, 4, 7, 8, 8, 10 + bob, 13 + bob, TEAL)  # chest badge on front (+y)
@@ -94,7 +94,7 @@ def courier_bot() -> list[Model]:
         _box(rgb, 5, 6, 5, 6, 20 + bob, 20 + bob, AMBER)  # stubby 2x2 antenna beacon
         frames.append(_tight_trim(Model(rgb=rgb)))
 
-    # Pad all frames to the same tight box so frame strips match cleanly.
+    # Keep the shared bounding box tight to the union of all frames while grounded at z = 0.
     max_h = max(m.rgb.shape[0] for m in frames)
     max_l = max(m.rgb.shape[1] for m in frames)
     max_w = max(m.rgb.shape[2] for m in frames)
@@ -163,11 +163,11 @@ def rowboat() -> Model:
     rgb = np.zeros((h, l, w), dtype=np.int32)
     # Keel & bottom hull (solid enough to survive carving cleanly)
     _box(rgb, 3, 8, 2, 19, 0, 1, WOOD_DARK)
-    _box(rgb, 2, 9, 4, 17, 0, 2, WOOD)
+    _box(rgb, 2, 9, 4, 17, 0, 4, WOOD)
     _box(rgb, 3, 8, 1, 20, 2, 4, WOOD)
     _box(rgb, 4, 7, 0, 21, 3, 4, WOOD_DARK)  # bow & stern points
     # Inner water/deck seating
-    _box(rgb, 3, 8, 5, 16, 4, 4, WOOD_DARK)
+    _box(rgb, 2, 9, 4, 17, 4, 4, WOOD_DARK)
     _box(rgb, 2, 9, 9, 12, 4, 5, BROWN)  # bench seat
     _box(rgb, 4, 7, 19, 20, 5, 5, BLUE)  # bow painted stripe
     _box(rgb, 4, 7, 1, 2, 5, 5, RED)     # stern painted stripe

@@ -11,7 +11,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - Step 6: Animation frames in carve.py, build.py, sprite_stack.gd, character.gd, and tests
 
 ## Left
-- Step 7: Five code-made samples in samples.py, art/ORIGIN.md, scenes, and tests (in progress)
+- Step 7: Build 5 samples, wire scenes, art/ORIGIN.md, export_presets.cfg, and tests/test_samples.py (in progress)
 - Step 8: Web viewer site/ (stack.js, index.html, phaser.html), golden test, make_site.py
 - Step 9-12: fit_top, sheet_template, kit_api/builder, .vox export, start.py, docs
 
