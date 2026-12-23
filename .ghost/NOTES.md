@@ -18,9 +18,12 @@ Godot stack stays centered and scales correctly; asymmetric views carve correctl
 - Publishing and release actions will wait for approval.
 
 ## Files touched
+- .github/workflows/checks.yml
 - game.gd
 - game.tscn
 - main.gd
 - main.tscn
 - sprite_stack.gd
+- tests/picture.gd
 - tests/stack_scale.gd
+- tests/stack_scale.gd.uid
