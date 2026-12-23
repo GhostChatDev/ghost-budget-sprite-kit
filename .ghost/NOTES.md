@@ -61,10 +61,14 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - samples.py
 - site/.gdignore
 - site/index.html
+- site/phaser.html
 - site/stack.js
 - site/viewer.js
 - sprite_stack.gd
+- test_sprite_stack.gd
 - tests/picture.gd
+- tests/plan_golden.json
+- tests/stack.test.mjs
 - tests/stack_scale.gd
 - tests/stack_scale.gd.uid
 - tests/test_blink.py
@@ -75,4 +79,5 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - tests/test_sheet_build.py
 - tests/test_view_sheet.py
 - tools/get_godot.sh
+- tools/make_site.py
 - voxel_rover.py

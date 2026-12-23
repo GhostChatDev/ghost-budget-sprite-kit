@@ -138,6 +138,41 @@ func run_checks() -> void:
 
 	main.queue_free()
 
+	print("golden matrix contract")
+	var golden_text := FileAccess.get_file_as_string("res://tests/plan_golden.json")
+	var golden: Variant = JSON.parse_string(golden_text)
+	ok(golden is Dictionary and golden.has("cases"), "plan_golden.json loads")
+	if golden is Dictionary and golden.has("cases"):
+		var script_g: GDScript = load("res://sprite_stack.gd")
+		var gs: Node2D = script_g.new()
+		var golden_ok := true
+		for tc in golden["cases"]:
+			var m: Dictionary = tc["meta"]
+			gs.set("count", int(m["count"]))
+			gs.set("slice_w", int(m["slice_w"]))
+			gs.set("slice_h", int(m["slice_h"]))
+			gs.set("squash", float(m["squash"]))
+			gs.set("spacing", float(m["spacing"]))
+			gs.set("frames", int(m["frames"]))
+			gs.set("frame", int(tc["frame"]))
+			gs.set("pixel_scale", int(tc["scale"]))
+			gs.set("loaded", true)
+			var gp: Array = gs.call("draw_plan", float(tc["turn"]))
+			var entry: Dictionary = gp[int(tc["z"])]
+			var rect: Rect2 = entry["rect"]
+			var xf: Transform2D = entry["xform"]
+			var ex: Dictionary = tc["expected"]
+			var em: Array = ex["m"]
+			if not (near(rect.position.x, float(ex["sx"])) and near(rect.position.y, float(ex["sy"]))
+					and near(rect.size.x, float(ex["sw"])) and near(rect.size.y, float(ex["sh"]))
+					and near(xf.x.x, float(em[0]), 0.002) and near(xf.x.y, float(em[1]), 0.002)
+					and near(xf.y.x, float(em[2]), 0.002) and near(xf.y.y, float(em[3]), 0.002)
+					and near(xf.origin.x, float(em[4]), 0.002) and near(xf.origin.y, float(em[5]), 0.002)):
+				golden_ok = false
+				print("    mismatch on %s" % tc["name"])
+		ok(golden_ok, "all %d golden cases match sprite_stack.gd" % (golden["cases"] as Array).size())
+		gs.free()
+
 
 func _finish() -> void:
 	print("")

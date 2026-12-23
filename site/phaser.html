@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost Budget Sprite Kit — Phaser 4 Viewer</title>
+  <style>
+    :root {
+      --bg: #11161f;
+      --surface: #1b2230;
+      --surface-alt: #242d3f;
+      --border: #334059;
+      --text: #f3f6fb;
+      --muted: #b0bdd1;
+      --accent: #4f9cff;
+      --focus: #ffd166;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+    .shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+    a.btn, button, select {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+    a.btn:focus-visible, button:focus-visible, select:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    #game {
+      width: 100%;
+      height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #171d29;
+      touch-action: none;
+    }
+    #game canvas {
+      display: block;
+      image-rendering: pixelated;
+    }
+    .controls {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .status { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .status.error { color: #ff8e8e; }
+    @media (min-width: 720px) {
+      #game { height: 420px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <h1>Phaser 4.2.1 Sprite Stack</h1>
+        <p class="subtitle">Same strip and slice rules rendered with Phaser container + squash</p>
+      </div>
+      <a class="btn" id="canvas-link" href="./index.html">Back to Canvas view</a>
+    </header>
+
+    <section class="stage-card" aria-label="Phaser sprite stack canvas">
+      <div id="game"></div>
+    </section>
+
+    <section class="controls" aria-label="Phaser viewer controls">
+      <select id="sample-select" aria-label="Sample">
+        <option value="courier_bot">courier_bot</option>
+        <option value="pine_tree">pine_tree</option>
+        <option value="stone_well">stone_well</option>
+        <option value="rowboat">rowboat</option>
+        <option value="lamp_post">lamp_post</option>
+        <option value="rover">rover</option>
+      </select>
+      <p class="status" id="status" role="status" aria-live="polite">Loading Phaser...</p>
+    </section>
+  </main>
+
+  <script type="module">
+    const SAMPLES = ["courier_bot", "pine_tree", "stone_well", "rowboat", "lamp_post", "rover"];
+    const params = new URLSearchParams(window.location.search);
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sample = SAMPLES.includes(params.get("sample")) ? params.get("sample") : "courier_bot";
+    const hasTurn = params.has("turn") && Number.isFinite(Number(params.get("turn")));
+    const turnDeg = hasTurn ? Number(params.get("turn")) : -34;
+    const initialTurn = (turnDeg * Math.PI) / 180;
+    const k = Number.isFinite(Number(params.get("scale")))
+      ? Math.min(8, Math.max(1, Math.round(Number(params.get("scale")))))
+      : 6;
+
+    const statusEl = document.getElementById("status");
+    const sampleSelect = document.getElementById("sample-select");
+    const canvasLink = document.getElementById("canvas-link");
+    sampleSelect.value = sample;
+    canvasLink.href = `./index.html?sample=${encodeURIComponent(sample)}&scale=${k}&turn=${Math.round(turnDeg)}`;
+    sampleSelect.addEventListener("change", () => {
+      const next = new URLSearchParams(window.location.search);
+      next.set("sample", sampleSelect.value);
+      window.location.search = next.toString();
+    });
+
+    async function boot() {
+      const metaResp = await fetch(`./art/${sample}_strip.json`);
+      if (!metaResp.ok) throw new Error(`HTTP ${metaResp.status} loading metadata`);
+      const meta = await metaResp.json();
+      const PhaserMod = await import("https://cdn.jsdelivr.net/npm/phaser@4.2.1/dist/phaser.esm.min.js");
+      const Phaser = PhaserMod.default || PhaserMod;
+
+      const gameEl = document.getElementById("game");
+      const w = Math.max(240, Math.round(gameEl.clientWidth || 360));
+      const h = Math.max(240, Math.round(gameEl.clientHeight || 360));
+      const count = Number(meta.count);
+      const sw = Number(meta.slice_w);
+      const sh = Number(meta.slice_h);
+      const squash = Number(meta.squash ?? 0.75);
+      const spacing = Number(meta.spacing ?? 1.0);
+      const frames = Math.max(1, Number(meta.frames || 1));
+      const fps = Math.max(0.1, Number(meta.fps || 6));
+      let turn = initialTurn;
+      let animTime = 0;
+      let curFrame = 0;
+      const slices = [];
+
+      const scene = {
+        preload() {
+          this.load.spritesheet(sample, `./art/${sample}_strip.png`, {
+            frameWidth: sw,
+            frameHeight: sh,
+          });
+        },
+        create() {
+          const stackH = (count - 1) * spacing * k;
+          const container = this.add.container(w / 2, h / 2 + stackH * 0.48);
+          container.setScale(k, k * squash);
+          for (let z = 0; z < count; z += 1) {
+            const img = this.add.image(0, -Math.round(z * spacing) / squash, sample, z);
+            img.setOrigin(0.5, 0.5);
+            img.setRotation(turn);
+            container.add(img);
+            slices.push(img);
+          }
+          statusEl.textContent = `Loaded ${sample} in Phaser 4.2.1 (${k}x, ${count} slices).`;
+        },
+        update(_time, deltaMs) {
+          const dt = Math.min(0.05, Math.max(0, deltaMs / 1000));
+          if (!hasTurn && !reducedMotion) {
+            turn += dt * 1.1;
+          }
+          if (frames > 1 && !reducedMotion) {
+            animTime += dt;
+            curFrame = Math.floor(animTime * fps) % frames;
+          }
+          for (let z = 0; z < slices.length; z += 1) {
+            slices[z].setRotation(turn);
+            if (frames > 1) {
+              slices[z].setFrame(curFrame * count + z);
+            }
+          }
+        },
+      };
+
+      new Phaser.Game({
+        type: Phaser.AUTO,
+        parent: "game",
+        width: w,
+        height: h,
+        transparent: true,
+        pixelArt: true,
+        roundPixels: false,
+        scene,
+      });
+    }
+
+    boot().catch((err) => {
+      statusEl.className = "status error";
+      statusEl.textContent = `Failed to start Phaser view: ${err.message}`;
+    });
+  </script>
+</body>
+</html>
