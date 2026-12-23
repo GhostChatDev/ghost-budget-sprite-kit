@@ -6,7 +6,7 @@ extends Node2D
 @onready var hero = $hero
 @onready var hud: Label = $ui/hud
 
-const HELP := "left/right or A/D or stick = turn    up or W or stick forward = walk    touch: drag turns, hold walks"
+const HELP := "left/right or A/D or stick = turn    up or W or stick forward = walk\ntouch: drag turns, hold walks"
 
 
 func _ready() -> void:

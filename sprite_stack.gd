@@ -159,7 +159,7 @@ func slice_transform(z: int, at: float) -> Transform2D:
 	## The transform that places slice z for a stack turned by `at` radians.
 	## Rotation happens about the slice centre, never about its top-left corner:
 	## a corner pivot makes the stack wobble as it turns.
-	var centre := Vector2((slice_w - 1) * 0.5, (slice_h - 1) * 0.5)
+	var centre := Vector2(slice_w * 0.5, slice_h * 0.5)
 	var to_origin := Transform2D(0.0, -centre)
 	var spin_t := Transform2D(at, Vector2.ZERO)
 	var pitch := Transform2D(Vector2(1, 0), Vector2(0, squash), Vector2(0, -roundf(z * spacing)))
@@ -181,7 +181,7 @@ func draw_plan(at: float) -> Array:
 		return plan
 	var to_screen := Transform2D(Vector2(pixel_scale, 0), Vector2(0, pixel_scale), pivot())
 	for z in count:
-		plan.append({"rect": slice_rect(source_index(z)), "xform": slice_transform(z, at) * to_screen})
+		plan.append({"rect": slice_rect(source_index(z)), "xform": to_screen * slice_transform(z, at)})
 	return plan
 
 

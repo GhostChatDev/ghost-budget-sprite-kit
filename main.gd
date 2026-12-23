@@ -25,6 +25,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	## A 64 px floor grid, so the stack's ground contact point is easy to judge.
+	draw_set_transform(stack.position)
 	var col := Color(0.18, 0.2, 0.26)
 	for i in range(-8, 9):
 		var x := float(i * 64)
