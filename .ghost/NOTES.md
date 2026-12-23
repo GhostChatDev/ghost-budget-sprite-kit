@@ -35,6 +35,7 @@ Complete Step 5 review and progress, then implement and verify Steps 6-12 in ord
 - blink.py
 - build.py
 - carve.py
+- character.gd
 - export_presets.cfg
 - faces.py
 - game.gd

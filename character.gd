@@ -60,6 +60,10 @@ func tick(delta: float, turn_axis: float, walk_amount: float) -> void:
 		while idle_time >= idle_step:
 			idle_time -= idle_step
 			stack.step_idle()
+	if walking and stack.clips.has("walk"):
+		stack.play("walk")
+	else:
+		stack.stop()
 
 
 func _unhandled_input(event: InputEvent) -> void:
