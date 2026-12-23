@@ -58,6 +58,7 @@ from kit_api import (
 )
 from palette import one_palette
 from view_sheet import load_views, shrink_views
+from vox import VoxError, read_vox, write_vox
 from voxel_rover import KEY, Model, dune_rover, project
 
 ROOT = Path(__file__).resolve().parent
@@ -192,6 +193,156 @@ def _merge_frame_checks(frame_checks: list[dict], frame_min_scales: list[int | N
             merged[key] = max(vals)
     merged_scale = None if any(s is None for s in frame_min_scales) else max(frame_min_scales)
     return merged, merged_scale
+
+
+def save_gamemaker_strips(strip: Strip, out: Path) -> list[Path]:
+    """Save one <name>_strip<count>.png per frame for GameMaker strip import."""
+    slice_h = strip.slice_h
+    total_h = int(strip.rgba.shape[0])
+    num_frames = max(1, total_h // slice_h)
+    base_stem = out.stem.removesuffix("_strip")
+    saved: list[Path] = []
+    for i in range(num_frames):
+        row = strip.rgba[i * slice_h : (i + 1) * slice_h]
+        suffix = f"_f{i + 1}" if num_frames > 1 else ""
+        gm_path = out.with_name(f"{base_stem}{suffix}_strip{strip.count}.png")
+        save_png(row, gm_path)
+        saved.append(gm_path)
+    return saved
+
+
+def _build_vox(args: argparse.Namespace) -> int:
+    """Build a strip directly from a MagicaVoxel .vox file (no carving)."""
+    vox_path = Path(args.vox)
+    if not vox_path.is_file():
+        print(f"no .vox file at {vox_path}: give the path of a MagicaVoxel .vox file that exists")
+        print("result    FAIL")
+        return 2
+    try:
+        vox_frames = read_vox(vox_path.read_bytes())
+    except VoxError as err:
+        print(f"vox refused: {err}")
+        print("result    FAIL")
+        return 1
+
+    name = vox_path.stem or "vox"
+    models = [Model(rgb=arr) for arr in vox_frames]
+    h, l, w = models[0].size[2], models[0].size[1], models[0].size[0]
+    if h * w > MAX_STRIP_W:
+        print(f"problem   strip would be {h * w} px wide, over the {MAX_STRIP_W} px a texture can hold")
+        print("result    FAIL")
+        return 1
+
+    frame_strips: list[Strip] = []
+    frame_occs: list[np.ndarray] = []
+    frame_views: list[dict[str, np.ndarray]] = []
+    frame_checks_list: list[dict] = []
+    frame_min_scales: list[int | None] = []
+    for mdl in models:
+        rgb = mdl.rgb
+        occ = mdl.solid
+        if args.colours is not None:
+            v_src = project(mdl)
+            v_q = one_palette(v_src, args.colours)
+            pal = np.unique(np.concatenate([view.ravel() for view in v_q.values()]))
+            fstrip = pack(rgb, occ, palette=pal)
+        else:
+            fstrip = pack(rgb, occ)
+        fviews = project(mdl)
+        frame_strips.append(fstrip)
+        frame_occs.append(occ)
+        frame_views.append(fviews)
+        fb, fscale = measure_blink(occ, squash=0.75, spacing=1.0)
+        frame_min_scales.append(fscale)
+        outside_vox = int(occ.sum())
+        c = {
+            "missing_voxels": 0,
+            "hull_extras": 0,
+            "thin_parts": thin_parts(occ),
+            "repair_refused": 0,
+            "key_pixels": count_key_pixels(fstrip),
+            "hollow_voxels": hollow_voxels(fstrip, occ),
+            "side_pixels": int((fviews["side"] != 0).sum()),
+            "side_pixels_lost": 0,
+            "front_pixels": int((fviews["front"] != 0).sum()),
+            "back_pixels": int((fviews["back"] != 0).sum()),
+            "blink": fb,
+            "front_pixels_lost": 0,
+            "back_pixels_lost": 0,
+            "outside_voxels": outside_vox,
+            "outside_colour_right": outside_vox,
+        }
+        frame_checks_list.append(c)
+
+    strip = frame_strips[0] if len(frame_strips) == 1 else pack_frames(frame_strips)
+    if len(frame_strips) > 1 and int(strip.rgba.shape[0]) > MAX_STRIP_W:
+        print(f"problem   strip would be {int(strip.rgba.shape[0])} px tall, over the {MAX_STRIP_W} px a texture can hold")
+        print("result    FAIL")
+        return 1
+
+    clips: dict[str, list[int]] = {}
+    for spec in args.clip:
+        try:
+            cname, cidx = parse_clip(spec, len(frame_strips))
+        except ValueError as err:
+            print(f"problem   {err}")
+            print("result    FAIL")
+            return 1
+        clips[cname] = cidx
+
+    out = Path(args.out) if args.out else ART / f"{name}_strip.png"
+    json_path = Path(args.json) if args.json else out.with_suffix(".json")
+    save_png(strip.rgba, out)
+    if args.scale > 1:
+        save_png(strip.rgba, out.with_name(f"{out.stem}_{args.scale}x{out.suffix}"), args.scale)
+    if args.gamemaker:
+        for gm_path in save_gamemaker_strips(strip, out):
+            print(f"gamemaker {gm_path}")
+    if args.vox_out:
+        vox_out_path = Path(args.vox_out)
+        vox_out_path.parent.mkdir(parents=True, exist_ok=True)
+        vox_out_path.write_bytes(write_vox([m.rgb for m in models]))
+        print(f"vox       {vox_out_path}")
+
+    checks, min_scale = _merge_frame_checks(frame_checks_list, frame_min_scales)
+    meta: dict = {
+        "name": name,
+        "count": strip.count,
+        "slice_w": strip.slice_w,
+        "slice_h": strip.slice_h,
+        "strip_w": int(strip.rgba.shape[1]),
+        "strip_h": int(strip.rgba.shape[0]),
+        "squash": 0.75,
+        "spacing": 1.0,
+        "min_scale": min_scale,
+        "source": {
+            "w": w, "l": l, "h": h,
+            "sheet": None, "vox": str(vox_path),
+            "top_view": True, "height": None, "side_faces": "right",
+        },
+        "checks": checks,
+    }
+    if len(frame_strips) > 1 or clips:
+        meta["frames"] = len(frame_strips)
+        meta["fps"] = args.fps
+    if clips:
+        meta["clips"] = clips
+    json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    ok = meta["strip_w"] == strip.count * strip.slice_w
+    for idx, (fstrip, fc) in enumerate(zip(frame_strips, frame_checks_list)):
+        prefix = f"frame {idx}: " if len(frame_strips) > 1 else ""
+        for sentence in strip_problems(fstrip, fc):
+            print(f"problem   {prefix}{sentence}")
+            ok = False
+    print(f"vox       {vox_path} ({len(models)} frame{'s' if len(models) != 1 else ''}, {w}x{l}x{h}, "
+          f"{int(models[0].solid.sum())} solid voxels)")
+    print(f"carved    none (direct .vox), missing 0, invented 0")
+    print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
+    print(f"art       {out}")
+    print(f"meta      {json_path}")
+    print("result    " + ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
 
 
 def build_models(
