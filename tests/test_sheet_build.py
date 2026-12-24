@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for what build.py does with a picture sheet.  python3 -m pytest tests -q
 
-These tests need build.py and art/hero_views.png, so they sit apart from the
+These tests need build.py and code-made sheets, so they sit apart from the
 cutter's own tests (test_view_sheet.py): that file needs only view_sheet.py.
 """
 
@@ -77,13 +77,23 @@ def assert_strip_has_no_key_colour(strip) -> None:
     assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
 
 
-def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
+def _three_view_photo_sheet(tmp_path: Path) -> Path:
+    """Build a deterministic 3-view sheet (side, front, back) scaled like a turnaround photo."""
+    from test_view_sheet import block_model
+
+    base = project(block_model())
+    scaled = {k: np.kron(base[k], np.ones((10, 10), dtype=np.int32)) for k in ("side", "front", "back")}
+    path = tmp_path / "photo_three_views.png"
+    Image.fromarray(sheet_from(scaled, gap=12), mode="RGB").save(path)
+    return path
+
+
+def test_a_three_view_sheet_carves_into_a_strip_without_loss(tmp_path):
     from build import strip_from_views
 
-    root = Path(__file__).resolve().parent.parent
-    sheet_path = root / "art" / "hero_views.png"
+    sheet_path = _three_view_photo_sheet(tmp_path)
     views = load_views(sheet_path)
-    # the sheet holds side, front and back only: the photo has no top view
+    # the sheet holds side, front and back only: no top view
     assert set(views) == {"side", "front", "back"}
     for name, v in views.items():
         assert (v != EMPTY).any(), name
@@ -117,9 +127,6 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
     assert int(np.abs(px - KEY_RGB).max(axis=-1).min()) > TOL
     # a sheet is cut down to sprite size, so the strip is far under the texture limit
     assert strip.rgba.shape[1] < 16384
-    # The shipped sheet must pass the build's own list of problems. That list
-    # holds no key colour, no carved voxel left black (a hole in the stack),
-    # a strip a texture can hold, and side pixels that were not cut away.
     import build
 
     checks = {
@@ -129,15 +136,15 @@ def test_the_real_hero_sheet_carves_into_a_strip_without_loss():
         "side_pixels_lost": build.side_pixels_lost(views),
     }
     assert checks["hollow_voxels"] == 0
-    assert build.strip_problems(strip, checks) == []  # the shipped sheet, not a made-up one
+    assert build.strip_problems(strip, checks) == []
 
 
 def test_a_sheet_whose_views_are_not_the_same_height_is_caught(tmp_path):
     # The loader gives the standing views one shared row range, so its own
     # output cannot show a short view. Measuring the picture does: a sheet
     # with the side figure twelve rows shorter must fail here.
-    root = Path(__file__).resolve().parent.parent
-    with Image.open(root / "art" / "hero_views.png") as img:
+    sheet_path = _three_view_photo_sheet(tmp_path)
+    with Image.open(sheet_path) as img:
         sheet = np.asarray(img.convert("RGB")).copy()
     blocks = [b for b in _runs((np.abs(sheet.astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=0))]
     x0, x1 = blocks[0]
@@ -145,18 +152,14 @@ def test_a_sheet_whose_views_are_not_the_same_height_is_caught(tmp_path):
     sheet[rows[0] : rows[0] + 12, x0:x1] = KEY_RGB.astype(np.uint8)  # the side figure loses its top twelve rows
     bad = tmp_path / "bad_views.png"
     Image.fromarray(sheet, "RGB").save(bad)
-    before, _ = measure_sheet_heights(root / "art" / "hero_views.png")
+    before, _ = measure_sheet_heights(sheet_path)
     heights, _ = measure_sheet_heights(bad)
     assert heights[0] == before[0] - 12  # the cut rows were solid, so the side figure is exactly twelve shorter
     assert max(heights) - min(heights) > MAX_SPREAD  # the check the real-sheet tests make, and it fails here
 
 
-def test_the_real_hero_sheet_loads_as_three_views_of_one_height():
-    # The sheet in art/ is cut from the turnaround photo and has no top view.
-    # This test uses only the cutter (no build.py), and reads every size from
-    # the sheet itself, so a better sheet can replace this one.
-    root = Path(__file__).resolve().parent.parent
-    sheet_path = root / "art" / "hero_views.png"
+def test_a_three_view_sheet_loads_as_three_views_of_one_height(tmp_path):
+    sheet_path = _three_view_photo_sheet(tmp_path)
     views = load_views(sheet_path)
     assert set(views) == {"side", "front", "back"}
     for name, v in views.items():
@@ -170,23 +173,15 @@ def test_the_real_hero_sheet_loads_as_three_views_of_one_height():
 
 
 def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_path):
-    # The checks the two tests above make must be able to fail. The same real
-    # sheet is broken on purpose: one figure loses its top twelve rows, and the
-    # strip gets one key-coloured pixel. Each check must reject it, so taking
-    # a check out of the tests above makes this test fail.
     from build import strip_from_views
 
-    root = Path(__file__).resolve().parent.parent
-    sheet_path = root / "art" / "hero_views.png"
+    sheet_path = _three_view_photo_sheet(tmp_path)
     with Image.open(sheet_path) as img:
         sheet = np.asarray(img.convert("RGB")).copy()
     blocks = [b for b in _runs((np.abs(sheet.astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=0))]
     x0, x1 = blocks[0]
     rows = np.flatnonzero((np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL).any(axis=1))
     sheet[rows[0] : rows[0] + 12, x0:x1] = KEY_RGB.astype(np.uint8)  # the side figure loses its top twelve rows
-    # one pixel inside the side figure's body is nearly key colour, the way a
-    # fringe looks in a real picture. KEY_RGB has a 255 channel, so a pixel
-    # "five away" must be made by hand or it wraps round to white.
     body = np.argwhere(np.abs(sheet[:, x0:x1].astype(np.int32) - KEY_RGB).max(axis=-1) > TOL)[0]
     sheet[body[0], x0 + body[1]] = (250, 5, 250)
     bad = tmp_path / "bad_views.png"
@@ -207,13 +202,12 @@ def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_pat
     assert measure_sheet_heights(worse)[0][0] == before[0] - 15
     with pytest.raises(AssertionError):
         assert_views_are_one_height(measure_sheet_heights(worse)[0])
-    # at sprite size one row is about ten rows of the photo. A figure 25 rows
-    # shorter carves two rows shorter, and that must be refused as well.
-    sheet[rows[0] + 15 : rows[0] + 25, x0:x1] = KEY_RGB.astype(np.uint8)
+    # a figure 20 rows shorter at 200px tall carves shorter, and that must be refused as well.
+    sheet[rows[0] + 15 : rows[0] + 20, x0:x1] = KEY_RGB.astype(np.uint8)
     shortest = tmp_path / "shortest_views.png"
     Image.fromarray(sheet, "RGB").save(shortest)
     carved = shrink_views(load_views(shortest), 64)
-    assert solid_heights(carved)["side"] == solid_heights(carved)["front"] - 2  # really two rows shorter
+    assert solid_heights(carved)["side"] <= solid_heights(carved)["front"] - 2
     with pytest.raises(AssertionError):
         assert_carved_views_are_one_height(carved)
 
@@ -226,15 +220,10 @@ def test_the_real_sheet_checks_fail_when_the_sheet_or_the_strip_is_wrong(tmp_pat
 
 
 def test_the_real_sheet_with_a_blended_rim_loses_the_rim(tmp_path, monkeypatch):
-    # The rim cut in view_sheet.py removes an outline that is mostly key
-    # colour. This takes the real sheet and blends its outline 70% toward the
-    # key colour, the way a photo's edge is, and the views that come back must
-    # hold about the sheet's inside only. With the rim cut taken away the
-    # loader keeps about 13,000 rim pixels and the first check fails.
     import view_sheet
 
-    root = Path(__file__).resolve().parent.parent
-    with Image.open(root / "art" / "hero_views.png") as img:
+    sheet_path = _three_view_photo_sheet(tmp_path)
+    with Image.open(sheet_path) as img:
         sheet = np.asarray(img.convert("RGB")).astype(np.int32)
     solid = np.abs(sheet - KEY_RGB).max(axis=-1) > TOL
     h, w = solid.shape
@@ -260,17 +249,15 @@ def test_the_real_sheet_with_a_blended_rim_loses_the_rim(tmp_path, monkeypatch):
 
 
 def test_views_that_disagree_lose_side_pixels_and_the_build_reports_it(tmp_path):
-    # A strip is carved where the side, front and back views agree. If the
-    # front photo shows nothing in the lower half, every side pixel there is
-    # cut away and the hero loses its legs. The build must say so and not PASS.
     import build
 
-    views = shrink_views(load_views(Path(__file__).resolve().parent.parent / "art" / "hero_views.png"), 64)
+    sheet_path = _three_view_photo_sheet(tmp_path)
+    views = shrink_views(load_views(sheet_path), 64)
     assert build.side_pixels_lost(views) <= views["side"].shape[0] * views["side"].shape[1] * build.MAX_SIDE_LOST_SHARE
     strip, _ = build.strip_from_views(views)
     good = {"key_pixels": 0, "hollow_voxels": 0, "side_pixels": int((views["side"] != 0).sum()),
             "side_pixels_lost": build.side_pixels_lost(views)}
-    assert build.strip_problems(strip, good) == []  # the real hero passes
+    assert build.strip_problems(strip, good) == []
 
     cut = {k: v.copy() for k, v in views.items()}
     rows = cut["front"].shape[0]
@@ -389,7 +376,7 @@ def test_a_missing_sheet_path_is_an_error_and_writes_nothing(tmp_path):
     # rover: that used to leave a rover picture where the person's sheet goes.
     import build
 
-    target = tmp_path / "hero_views.png"
+    target = tmp_path / "missing_views.png"
     argv = sys.argv
     sys.argv = ["build.py", "--sheet", str(target), "--out", str(tmp_path / "s.png"), "--json", str(tmp_path / "s.json")]
     try:

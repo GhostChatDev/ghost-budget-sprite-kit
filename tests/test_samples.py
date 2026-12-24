@@ -50,7 +50,7 @@ def test_sample_strips_and_origin_md_are_in_sync():
     origin_text = (ART / "ORIGIN.md").read_text(encoding="utf-8")
     for png in sorted(ART.glob("*.png")):
         assert f"`art/{png.name}`" in origin_text, f"art/{png.name} has no row in art/ORIGIN.md"
-    for extra in ("hero_screenshot.png", "icon.svg"):
+    for extra in ("icon.svg",):
         assert f"`{extra}`" in origin_text, f"{extra} has no row in art/ORIGIN.md"
 
     for name in SAMPLES:

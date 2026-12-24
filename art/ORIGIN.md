@@ -18,7 +18,4 @@
 | `art/rover_strip.png` | made by `voxel_rover.py` | same as repository |
 | `art/rover_strip_3x.png` | made by `voxel_rover.py` (3x nearest-neighbour) | same as repository |
 | `art/rover_views.png` | made by `voxel_rover.py` | same as repository |
-| `art/hero_strip.png` | derived from `art/hero_views.png` — not confirmed | not confirmed |
-| `art/hero_views.png` | not confirmed | not confirmed |
-| `hero_screenshot.png` | screenshot of `art/hero_strip.png` — not confirmed | not confirmed |
 | `icon.svg` | project icon (SVG) | same as repository |

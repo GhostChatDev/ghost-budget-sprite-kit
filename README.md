@@ -43,7 +43,7 @@ and the whole viewer is one draw loop that runs on anything from a phone to a St
 | `character.gd`, `game.gd`, `game.tscn` | A walk-and-turn character made of one stack, in a small game scene (B5) |
 | `test_sprite_stack.gd`, `test_game.gd` | Headless tests: slice maths and strip contract; the game scene, idle order and touch drags |
 | `export_presets.cfg`, `web/shell.html` | Export presets for Linux, Windows, macOS, Android, iOS and Web (B6) |
-| `art/` | The saved strips, their JSON and the view sheets (rover and hero) |
+| `art/` | The saved strips, their JSON and the view sheets (rover and generated samples) |
 | `BUILD-PLAN.md` | The first plan, steps A0 to B7: what is built, with its proof |
 | `completebuildplan.md` | What comes next: 12 steps, each with a check and a text to give to a coding agent |
 | `REPO-DESCRIPTION.md` | The About text and topics for this repository |
@@ -61,7 +61,7 @@ python3 start.py --check                                  # headless check: buil
 python3 tools/release.py --version 1.0.0                  # reproducible release zip + SHA256SUMS
 python3 -m pip install -r requirements-dev.txt            # dev setup (numpy, pillow, pytest)
 python3 build.py --scale 3                                # model -> art/
-python3 build.py --sheet art/hero_views.png               # hero sheet -> art/hero_strip.*
+python3 build.py --sheet art/courier_bot_f1_views.png       # sample sheet -> art/courier_bot_f1_strip.*
 python3 -m pytest tests -q                                # full Python test suite
 godot --headless --path . --script res://test_sprite_stack.gd   # SMOKE: PASS
 godot --headless --path . --script res://test_game.gd           # GAME: PASS

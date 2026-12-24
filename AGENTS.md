@@ -32,7 +32,7 @@ Rules and commands for working in Ghost Budget Sprite Kit.
 ```bash
 python3 -m pip install -r requirements-dev.txt
 python3 build.py --scale 3
-python3 build.py --sheet art/hero_views.png
+python3 build.py --sheet art/courier_bot_f1_views.png
 python3 -m pytest tests -q
 tools/get_godot.sh 4.4.1
 tools/get_godot.sh 4.7.2 --templates
