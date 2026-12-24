@@ -163,6 +163,6 @@ def test_a_3_px_mistake_is_refused_on_a_big_sheet_before_it_is_shrunk(tmp_path, 
     assert not out.exists()
 
 
-def test_the_real_hero_sheet_agrees_after_it_is_cut_to_sprite_size():
-    views = shrink_views(load_views(Path(__file__).resolve().parent.parent / "art" / "hero_views.png"), 64)
+def test_the_real_courier_bot_sheet_agrees_after_it_is_cut_to_sprite_size():
+    views = shrink_views(load_views(Path(__file__).resolve().parent.parent / "art" / "courier_bot_f1_views.png"), 64)
     assert check_views(views) == []

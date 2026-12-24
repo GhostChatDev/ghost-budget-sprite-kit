@@ -75,8 +75,18 @@ def test_release_cli_exits_1_without_license(tmp_path: Path):
 
 
 def test_release_refuses_unconfirmed_sample(tmp_path: Path):
+    fake_root = tmp_path / "repo"
+    shutil.copytree(ROOT / "art", fake_root / "art")
+    shutil.copy(ROOT / "LICENSE", fake_root / "LICENSE")
+    origin = fake_root / "art" / "ORIGIN.md"
+    origin.write_text(
+        origin.read_text(encoding="utf-8") + "| `art/draft_strip.png` | not confirmed | not confirmed |\n",
+        encoding="utf-8",
+    )
+    shutil.copy(ROOT / "art" / "courier_bot_strip.png", fake_root / "art" / "draft_strip.png")
+    shutil.copy(ROOT / "art" / "courier_bot_strip.json", fake_root / "art" / "draft_strip.json")
     with pytest.raises(release.ReleaseError, match="unconfirmed"):
-        release.build_release("1.0.0", out_dir=tmp_path, sample="hero")
+        release.build_release("1.0.0", root=fake_root, out_dir=tmp_path / "dist", sample="draft")
 
 
 def test_release_refuses_invalid_version(tmp_path: Path):
