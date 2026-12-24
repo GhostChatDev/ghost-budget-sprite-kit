@@ -45,8 +45,13 @@ func _start() -> void:
 	hero = game.get_node("hero")
 	stack = hero.get_node("stack")
 	print("slice count: %d" % stack.count)
+	var metadata = JSON.parse_string(FileAccess.get_file_as_string(stack.meta_path))
+	var expected_from_json: int = -1
+	if metadata is Dictionary:
+		expected_from_json = int(metadata.get("count", -1))
 	ok(stack.loaded, "the stack loaded its strip (%s)" % stack.load_error)
-	ok(stack.count == 64, "the slice count is 64, as hero_strip.json says")
+	ok(expected_from_json > 0 and stack.count == expected_from_json,
+		"the slice count is %d, as %s says" % [expected_from_json, stack.meta_path])
 	idle_checks()
 	start_pos = hero.position
 	start_turn = stack.turn

@@ -14,8 +14,8 @@ script = ExtResource("1_main")
 [node name="stack" type="Node2D" parent="."]
 position = Vector2(320, 300)
 script = ExtResource("2_stack")
-strip_path = "res://art/hero_strip.png"
-meta_path = "res://art/hero_strip.json"
+strip_path = "res://art/courier_bot_strip.png"
+meta_path = "res://art/courier_bot_strip.json"
 pixel_scale = 4
 turn_speed = 1.1
 spin = true

@@ -1,0 +1,53 @@
+{
+  "name": "courier_bot",
+  "count": 22,
+  "slice_w": 14,
+  "slice_h": 8,
+  "strip_w": 308,
+  "strip_h": 32,
+  "squash": 0.75,
+  "spacing": 1.0,
+  "min_scale": 1,
+  "source": {
+    "w": 14,
+    "l": 8,
+    "h": 22,
+    "sheet": null,
+    "top_view": true,
+    "height": null,
+    "side_faces": "right"
+  },
+  "checks": {
+    "missing_voxels": 0,
+    "hull_extras": 84,
+    "thin_parts": 0,
+    "repair_refused": 0,
+    "key_pixels": 0,
+    "hollow_voxels": 0,
+    "side_pixels": 108,
+    "side_pixels_lost": 0,
+    "front_pixels": 176,
+    "back_pixels": 176,
+    "blink": {
+      "groups": 0,
+      "vanishing": 0,
+      "worst_turns": 0,
+      "turns": 64,
+      "scale": 1
+    },
+    "front_pixels_lost": 0,
+    "back_pixels_lost": 0,
+    "outside_voxels": 498,
+    "outside_colour_right": 464
+  },
+  "frames": 4,
+  "fps": 6,
+  "clips": {
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ]
+  }
+}

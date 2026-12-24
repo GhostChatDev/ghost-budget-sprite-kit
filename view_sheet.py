@@ -53,6 +53,26 @@ MIN_BLOB = 4
 # a real small part of the art is far from the key: the kit's own rover sheet
 # has a two-pixel plate 192 steps away, and dropping it shortened the view.
 SPECK_REACH = 3
+# More row stretches than this means a noisy / dotted background, not sprite art.
+MAX_RUNS = 100_000
+
+
+def fit_top(top: np.ndarray, length: int, width: int) -> tuple[np.ndarray, str | None]:
+    """Resize a top view by nearest pixels if each side is off by <= max(2 px, 3%)."""
+    cur_l, cur_w = top.shape
+    if (cur_l, cur_w) == (length, width):
+        return top, None
+    max_dl = max(2, int(length * 0.03))
+    max_dw = max(2, int(width * 0.03))
+    if abs(cur_l - length) > max_dl or abs(cur_w - width) > max_dw:
+        raise ValueError(
+            f"the top view is {cur_w} wide and {cur_l} long, "
+            f"but the side view says {length} long and the front view says {width} wide"
+        )
+    ys = np.minimum((np.arange(length) * cur_l) // length, cur_l - 1)
+    xs = np.minimum((np.arange(width) * cur_w) // width, cur_w - 1)
+    fitted = top[np.ix_(ys, xs)]
+    return fitted, f"top view fitted from {cur_w}x{cur_l} to {width}x{length}"
 
 
 def _runs(line: np.ndarray) -> list[tuple[int, int]]:
@@ -118,6 +138,15 @@ def _drop_specks(solid: np.ndarray, min_size: int, faint: np.ndarray | None = No
     """
     if min_size <= 1 or not solid.any():
         return solid
+    edges = np.diff(
+        np.concatenate(
+            (np.zeros((solid.shape[0], 1), dtype=np.int8), solid.astype(np.int8), np.zeros((solid.shape[0], 1), dtype=np.int8)),
+            axis=1,
+        ),
+        axis=1,
+    )
+    if int((edges == 1).sum()) > MAX_RUNS:
+        raise ValueError("the sheet is full of tiny dots: use one flat background colour")
     runs: list[tuple[int, int, int]] = []  # row, start, end
     per_row: list[list[int]] = []
     for y in range(solid.shape[0]):
@@ -175,6 +204,8 @@ def views_from_sheet(
     min_gap: int = MIN_GAP,
     min_view_share: float = MIN_VIEW_SHARE,
     min_blob: int = MIN_BLOB,
+    fit: bool = False,
+    notes: list[str] | None = None,
 ) -> dict[str, np.ndarray]:
     """Three or four views from a sheet picture (h, w, 3). Same shape as `voxel_rover.project`.
 
@@ -265,22 +296,48 @@ def views_from_sheet(
     views = {
         "side": picture(top_row, bottom_row, standing[0][2] + pad, standing[0][3] + pad),
         "front": end_view(standing[1]),
-        # A drawn sheet shows the back looking the other way. Flip it once,
-        # here, so its columns use the same left-to-right axis as the front.
-        "back": end_view(standing[2])[:, ::-1],
+        "back": end_view(standing[2]),  # kept as drawn, looking from the rear
     }
     if has_top:
         views = {"top": picture(crops[0][0], crops[0][1], crops[0][2] + pad, crops[0][3] + pad), **views}
     length, width = views["side"].shape[1], views["front"].shape[1]
     if has_top and views["top"].shape != (length, width):
-        raise ValueError(
-            f"the top view is {views['top'].shape[1]} wide and {views['top'].shape[0]} long, "
-            f"but the side view says {length} long and the front view says {width} wide"
-        )
+        if fit:
+            fitted, note = fit_top(views["top"], length, width)
+            views["top"] = fitted
+            if note is not None and notes is not None:
+                notes.append(note)
+        else:
+            raise ValueError(
+                f"the top view is {views['top'].shape[1]} wide and {views['top'].shape[0]} long, "
+                f"but the side view says {length} long and the front view says {width} wide"
+            )
     return views
 
 
-def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
+def load_views_from_rgb(
+    sheet: np.ndarray,
+    *,
+    side_faces: str = "right",
+    notes: list[str] | None = None,
+    **options,
+) -> dict[str, np.ndarray]:
+    """Cut an RGB numpy array into four views with direction handling."""
+    if side_faces not in ("left", "right"):
+        raise ValueError("side_faces must be 'left' or 'right'")
+    views = views_from_sheet(sheet, fit=True, notes=notes, **options)
+    if side_faces == "left":
+        views["side"] = views["side"][:, ::-1]
+    return views
+
+
+def load_views(
+    path: str | Path,
+    *,
+    side_faces: str = "right",
+    notes: list[str] | None = None,
+    **options,
+) -> dict[str, np.ndarray]:
     """Read a sheet file and cut it into four views.
 
     A picture that is already see-through is laid on the key colour first, so
@@ -291,7 +348,7 @@ def load_views(path: str | Path, **options) -> dict[str, np.ndarray]:
         img = ImageOps.exif_transpose(img).convert("RGBA")
         back = Image.new("RGBA", img.size, ((key >> 16) & 255, (key >> 8) & 255, key & 255, 255))
         sheet = np.asarray(Image.alpha_composite(back, img).convert("RGB"))
-    return views_from_sheet(sheet, **options)
+    return load_views_from_rgb(sheet, side_faces=side_faces, notes=notes, **options)
 
 
 def shrink_views(views: dict[str, np.ndarray], height: int) -> dict[str, np.ndarray]:

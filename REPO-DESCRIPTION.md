@@ -34,8 +34,18 @@ upstream, no fork, no copied assets.
 
 > A sprite stack is the cheapest 3D object you can put in a 2D game. This kit takes four flat
 > views of a voxel model, carves them back into a solid, packs it into one strip of slices, and
-> spins it in Godot — in about 600 lines of Python and GDScript, with checks that say how much it
-> made up.
+> spins it in Godot or a 2D canvas — with a one-command launcher (`start.py`), reproducible release
+> zips (`tools/release.py`), and checks that say how much it made up.
+
+## Licence
+
+MIT License (`LICENSE`). Art provenance is tracked in `art/ORIGIN.md`.
+
+## Quick start
+
+```bash
+python3 start.py
+```
 
 ## How to set the repository up
 

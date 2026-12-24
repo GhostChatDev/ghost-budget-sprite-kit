@@ -100,6 +100,7 @@ def dune_rover() -> Model:
 
     _box(rgb, 3, 4, 12, 12, 6, 7, LAMP)  # headlights, nose at max y
     _box(rgb, 6, 7, 12, 12, 6, 7, LAMP)
+    _box(rgb, 2, 8, 1, 1, 6, 7, HULL_DARK)  # rear bumper touching the hull
     _box(rgb, 4, 6, 0, 0, 6, 7, HULL_DARK)  # tail plate
 
     return Model(rgb=rgb)
@@ -127,7 +128,9 @@ def project(model: Model) -> dict[str, np.ndarray]:
                 if colour == EMPTY:
                     continue
                 top[y, x] = colour
-                side[row, y] = colour
+                if side[row, y] == EMPTY:
+                    side[row, y] = colour
                 front[row, x] = colour
-                back[row, w - 1 - x] = colour
+                if back[row, w - 1 - x] == EMPTY:
+                    back[row, w - 1 - x] = colour
     return {"top": top, "side": side, "front": front, "back": back}

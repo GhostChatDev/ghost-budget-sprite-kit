@@ -7,26 +7,37 @@
   "strip_h": 14,
   "squash": 0.75,
   "spacing": 1.0,
+  "min_scale": 1,
   "source": {
     "w": 11,
     "l": 14,
     "h": 16,
     "sheet": null,
     "top_view": true,
-    "height": null
+    "height": null,
+    "side_faces": "right"
   },
   "checks": {
     "missing_voxels": 0,
     "hull_extras": 39,
-    "thin_parts": 6,
-    "repair_refused": 6,
+    "thin_parts": 0,
+    "repair_refused": 0,
     "key_pixels": 0,
     "hollow_voxels": 0,
-    "side_pixels": 135,
+    "side_pixels": 137,
     "side_pixels_lost": 0,
     "front_pixels": 89,
     "back_pixels": 89,
+    "blink": {
+      "groups": 0,
+      "vanishing": 0,
+      "worst_turns": 0,
+      "turns": 64,
+      "scale": 1
+    },
     "front_pixels_lost": 0,
-    "back_pixels_lost": 0
+    "back_pixels_lost": 0,
+    "outside_voxels": 526,
+    "outside_colour_right": 492
   }
 }

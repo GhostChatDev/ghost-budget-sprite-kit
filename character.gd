@@ -45,7 +45,7 @@ func tick(delta: float, turn_axis: float, walk_amount: float) -> void:
 	if walking:
 		# Forward is the way the stack faces. The floor is seen at camera pitch,
 		# so the sideways-up part of the move is squashed the same as the slices.
-		var dir := Vector2.from_angle(stack.turn)
+		var dir := Vector2.from_angle(stack.turn + PI / 2.0)
 		var step := Vector2(dir.x, dir.y * stack.squash) * walk_speed * clampf(walk_amount, 0.0, 1.0) * delta
 		var before := position
 		position = Vector2(
@@ -60,6 +60,10 @@ func tick(delta: float, turn_axis: float, walk_amount: float) -> void:
 		while idle_time >= idle_step:
 			idle_time -= idle_step
 			stack.step_idle()
+	if walking and stack.clips.has("walk"):
+		stack.play("walk")
+	else:
+		stack.stop()
 
 
 func _unhandled_input(event: InputEvent) -> void:

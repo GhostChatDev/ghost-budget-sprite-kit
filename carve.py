@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from faces import paint_faces
 from voxel_rover import EMPTY, KEY, Model
 
 
@@ -47,6 +48,55 @@ class Strip:
         if not 0 <= z < self.count:
             raise IndexError(f"slice {z} outside 0..{self.count - 1}")
         return self.rgba[:, z * self.slice_w : (z + 1) * self.slice_w, :]
+
+
+def pad_same_size(
+    items: list[tuple[np.ndarray, np.ndarray]],
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Pad a list of (occ, rgb) volumes to a shared (H, L, W) shape.
+
+    The ground stays at the bottom (z = 0); width (x) and length (y) are centred.
+    """
+    if not items:
+        raise ValueError("need at least one frame to pad")
+    max_h = max(occ.shape[0] for occ, _ in items)
+    max_l = max(occ.shape[1] for occ, _ in items)
+    max_w = max(occ.shape[2] for occ, _ in items)
+    out: list[tuple[np.ndarray, np.ndarray]] = []
+    for i, (occ, rgb) in enumerate(items):
+        if occ.ndim != 3 or rgb.shape != occ.shape:
+            raise ValueError(f"frame {i}: occ and rgb must have the same 3D shape")
+        h, l, w = occ.shape
+        if (h, l, w) == (max_h, max_l, max_w):
+            out.append((occ, rgb))
+            continue
+        new_occ = np.zeros((max_h, max_l, max_w), dtype=bool)
+        new_rgb = np.zeros((max_h, max_l, max_w), dtype=rgb.dtype)
+        y0 = (max_l - l) // 2
+        x0 = (max_w - w) // 2
+        new_occ[:h, y0 : y0 + l, x0 : x0 + w] = occ
+        new_rgb[:h, y0 : y0 + l, x0 : x0 + w] = rgb
+        out.append((new_occ, new_rgb))
+    return out
+
+
+def pack_frames(strips: list[Strip]) -> Strip:
+    """Stack frame strips vertically into one strip (one row per frame).
+
+    All strips must share the same slice_w, slice_h and count; otherwise a
+    ValueError names the offending frame.
+    """
+    if not strips:
+        raise ValueError("need at least one frame strip to pack")
+    ref = strips[0]
+    for i, st in enumerate(strips[1:], start=1):
+        if (st.count, st.slice_w, st.slice_h) != (ref.count, ref.slice_w, ref.slice_h):
+            raise ValueError(
+                f"frame {i} does not match frame 0: got count={st.count}, slice={st.slice_w}x{st.slice_h}, "
+                f"expected count={ref.count}, slice={ref.slice_w}x{ref.slice_h}"
+            )
+    rgba = np.concatenate([st.rgba for st in strips], axis=0)
+    return Strip(rgba=rgba, count=ref.count, slice_w=ref.slice_w, slice_h=ref.slice_h)
 
 
 def _solid(view: np.ndarray) -> np.ndarray:
@@ -112,30 +162,10 @@ def carve_three_views(views: dict[str, np.ndarray]) -> np.ndarray:
 def paint(model: Model, views: dict[str, np.ndarray], occ: np.ndarray) -> np.ndarray:
     """Give every carved voxel a colour, shape (H, L, W) of 0xRRGGBB.
 
-    A voxel that is on the outside of the carved volume is painted with the view
-    that looks straight at it, so the outside of the stack carries real view
-    detail. A voxel buried inside takes the side view's colour, which never
-    shows but must not be black, or the strip would have holes in it.
+    Each outside voxel takes the colour of the view that looks straight at its
+    closest face (see faces.paint_faces).
     """
-    h, l, w = occ.shape
-    rgb = np.zeros((h, l, w), dtype=np.int32)
-    side = views["side"]
-    top = views.get("top")  # a three-view sheet has none
-    front = views["front"]
-    back = views["back"]
-    for z in range(h):
-        row = h - 1 - z
-        for y in range(l):
-            for x in range(w):
-                if not occ[z, y, x]:
-                    continue
-                if top is not None and (z + 1 >= h or not occ[z + 1, y, x]):
-                    rgb[z, y, x] = top[y, x]            # top face showing
-                elif not side[row, y]:
-                    rgb[z, y, x] = front[row, x] or back[row, x]
-                else:
-                    rgb[z, y, x] = side[row, y] or front[row, x] or back[row, x]
-    return rgb
+    return paint_faces(views, occ)
 
 
 def pack(rgb: np.ndarray, occ: np.ndarray, palette: np.ndarray | None = None) -> Strip:

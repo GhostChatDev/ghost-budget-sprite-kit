@@ -4,6 +4,9 @@ env:
   # This repository uses SHA-256; checkout must initialise Git with the same format.
   GIT_DEFAULT_HASH: sha256
 
+permissions:
+  contents: read
+
 on:
   push:
   workflow_dispatch:
@@ -12,37 +15,82 @@ jobs:
   python:
     name: carve + pack tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --quiet numpy pillow pytest
+      - run: python3 -m pip install --quiet -r requirements-dev.txt
       - name: build the strip
         run: python3 build.py
       - name: carve tests
         run: python3 -m pytest tests -q
 
   godot:
-    name: godot slice maths
+    name: godot (${{ matrix.godot }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.4.1", "4.7.2"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --quiet numpy pillow
+      - run: python3 -m pip install --quiet -r requirements.txt
       - name: build the strip the viewer reads
         run: python3 build.py
-      - name: install godot 4
-        run: |
-          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          echo "GODOT=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: install godot ${{ matrix.godot }}
+        run: bash tools/get_godot.sh "${{ matrix.godot }}"
       - name: import assets
         run: "$GODOT --headless --path . --import --quit"
       - name: slice maths + strip contract
         run: "$GODOT --headless --path . --script res://test_sprite_stack.gd"
+      - name: scale and pivot at multiple angles
+        run: "$GODOT --headless --path . --script res://tests/stack_scale.gd"
       - name: the game scene (walk, idle order, touch drags)
         run: "$GODOT --headless --path . --script res://test_game.gd"
+      - name: scene smoke test
+        run: "$GODOT --headless --path . res://tests/smoke.tscn"
+      - name: rendered stack bounds and visible faces
+        run: xvfb-run -a "$GODOT" --path . --audio-driver Dummy --rendering-driver opengl3 --script res://tests/picture.gd
+      - name: release zip addon loads cleanly in empty Godot project
+        run: |
+          python3 tools/release.py --version 1.0.0 --out-dir /tmp/ghost-rel
+          rm -rf /tmp/ghost-empty-proj && mkdir -p /tmp/ghost-empty-proj
+          unzip -q /tmp/ghost-rel/ghost-sprite-kit-1.0.0.zip 'addons/*' -d /tmp/ghost-empty-proj
+          printf 'config_version=5\n\n[application]\nconfig/name="EmptyTest"\n' > /tmp/ghost-empty-proj/project.godot
+          cp tests/picture.gd /tmp/ghost-empty-proj/picture.gd
+          "$GODOT" --headless --path /tmp/ghost-empty-proj --import --quit
+          "$GODOT" --headless --path /tmp/ghost-empty-proj res://addons/ghost_sprite_stack/demo.tscn --quit-after 2
+          xvfb-run -a "$GODOT" --path /tmp/ghost-empty-proj --audio-driver Dummy --rendering-driver opengl3 --script res://picture.gd -- res://addons/ghost_sprite_stack/sprite_stack.gd
+          rm -rf /tmp/ghost-empty-proj /tmp/ghost-rel
+
+  node:
+    name: web viewer golden tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet -r requirements.txt
+      - name: golden matrix tests
+        run: node --test tests/stack.test.mjs
+      - name: three.js VOXLoader check
+        run: |
+          npm install --no-save three@0.187.0
+          node --test tests/vox.check.mjs

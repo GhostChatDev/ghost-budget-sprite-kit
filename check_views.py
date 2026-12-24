@@ -174,10 +174,10 @@ def _facing_problems(masks, standing) -> list[str]:
         def overlap(a, b):
             return float((a & b).sum() / max((a | b).sum(), 1))
         same, flipped = overlap(front, back), overlap(front, back[:, ::-1])
-        if flipped > same + FACING_MARGIN:
+        if same > flipped + FACING_MARGIN:
             out.append(
-                "the back view faces the wrong way: its outline only matches the front view when it is "
-                "mirrored left to right. Mirror the back view so it looks the same way as the front view"
+                "the back view faces the wrong way: its outline matches the unmirrored front view. "
+                "Draw the back as seen from behind, with left and right reversed"
             )
     return out
 

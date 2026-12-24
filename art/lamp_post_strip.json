@@ -1,0 +1,43 @@
+{
+  "name": "lamp_post",
+  "count": 22,
+  "slice_w": 6,
+  "slice_h": 9,
+  "strip_w": 132,
+  "strip_h": 9,
+  "squash": 0.75,
+  "spacing": 1.0,
+  "min_scale": 1,
+  "source": {
+    "w": 6,
+    "l": 9,
+    "h": 22,
+    "sheet": null,
+    "top_view": true,
+    "height": null,
+    "side_faces": "right"
+  },
+  "checks": {
+    "missing_voxels": 0,
+    "hull_extras": 20,
+    "thin_parts": 0,
+    "repair_refused": 0,
+    "key_pixels": 0,
+    "hollow_voxels": 0,
+    "side_pixels": 86,
+    "side_pixels_lost": 0,
+    "front_pixels": 68,
+    "back_pixels": 68,
+    "blink": {
+      "groups": 0,
+      "vanishing": 0,
+      "worst_turns": 0,
+      "turns": 64,
+      "scale": 1
+    },
+    "front_pixels_lost": 0,
+    "back_pixels_lost": 0,
+    "outside_voxels": 240,
+    "outside_colour_right": 218
+  }
+}

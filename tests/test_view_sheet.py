@@ -194,8 +194,7 @@ def test_the_kits_own_rover_sheet_comes_back_exact():
     views = project(dune_rover())
     got = views_from_sheet(sheet_from(views))
     for name, v in views.items():
-        expected = v[:, ::-1] if name == "back" else v
-        assert np.array_equal(got[name], expected), name
+        assert np.array_equal(got[name], v), name
 
 
 def test_faint_specks_of_two_or_three_pixels_go():
@@ -331,9 +330,9 @@ def test_mirrored_back_carves_a_one_sided_protrusion():
     views["front"][-1, 4] = EMPTY
     views["back"][-1, 1:] = EMPTY  # after mirroring, its ground pixel is on the right
     sheet = sheet_from(views, gap=12)
-    aligned = views_from_sheet(sheet, min_blob=1)
-    assert np.array_equal(aligned["back"], views["back"][:, ::-1])
-    occ = carve_three_views(views)
+    loaded = views_from_sheet(sheet, min_blob=1)
+    assert np.array_equal(loaded["back"], views["back"])
+    occ = carve_three_views(loaded)
     assert occ[0, :, 4].all()
     assert not occ[0, :, 0].any()
     assert not np.array_equal(carve_three_views({**views, "back": views["back"][:, ::-1]}), occ)

@@ -24,13 +24,21 @@ const METRICS := {
 @export var spin: bool = true
 @export var handle_input: bool = true    # false when a character drives the stack
 @export var idle_frames: int = 3         # length of the idle loop, in frames
+@export var outline: bool = false        # 4-way black outline matching site/stack.js
 
 var strip: Texture2D = null
 var count: int = 0
 var slice_w: int = 0
 var slice_h: int = 0
+var frames: int = 1
+var fps: float = 8.0
+var clips: Dictionary = {}
+var frame: int = 0                       # current animation frame row (0 .. frames-1)
+var active_clip: String = ""
+var anim_time: float = 0.0
 var squash: float = METRICS["squash"]
 var spacing: float = METRICS["spacing"]
+var min_scale: Variant = null
 var turn: float = -0.6
 var idle_frame: int = 0                  # 0 .. idle_frames-1: how far the strip is shifted down
 var draw_count: int = 0                  # how many times _draw() ran (the headless test reads it)
@@ -67,16 +75,27 @@ func load_strip() -> void:
 	count = int(meta.get("count", 0))
 	slice_w = int(meta.get("slice_w", 0))
 	slice_h = int(meta.get("slice_h", 0))
+	frames = maxi(int(meta.get("frames", 1)), 1)
+	fps = maxf(float(meta.get("fps", 8.0)), 0.01)
+	var raw_clips: Variant = meta.get("clips", {})
+	clips = raw_clips if typeof(raw_clips) == TYPE_DICTIONARY else {}
+	frame = 0
+	active_clip = ""
+	anim_time = 0.0
 	squash = float(meta.get("squash", METRICS["squash"]))
 	spacing = float(meta.get("spacing", METRICS["spacing"]))
+	min_scale = meta.get("min_scale", null)
 	if count <= 0 or slice_w <= 0 or slice_h <= 0:
 		load_error = "strip JSON is missing count / slice_w / slice_h"
 		push_error(load_error)
 		return
-	if strip.get_width() != count * slice_w or strip.get_height() != slice_h:
-		load_error = "strip is %dx%d, expected %dx%d" % [strip.get_width(), strip.get_height(), count * slice_w, slice_h]
+	var expected_h := frames * slice_h
+	if strip.get_width() != count * slice_w or strip.get_height() != expected_h:
+		load_error = "strip is %dx%d, expected %dx%d" % [strip.get_width(), strip.get_height(), count * slice_w, expected_h]
 		push_error(load_error)
 		return
+	if min_scale != null and typeof(min_scale) in [TYPE_INT, TYPE_FLOAT] and pixel_scale < int(min_scale):
+		push_warning("thin parts disappear at %dx scale: draw this strip at %dx or more" % [pixel_scale, int(min_scale)])
 	loaded = true
 	queue_redraw()
 
@@ -118,15 +137,64 @@ func read_meta(path: String) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	var dirty := false
 	if spin:
 		turn = wrapf(turn + delta * turn_speed, -PI, PI)
+		dirty = true
+	if active_clip != "" and advance_anim(delta):
+		dirty = true
+	if dirty:
 		queue_redraw()
+
+
+func play(clip_name: String) -> bool:
+	## Start looping a named clip from the strip JSON. Returns false if missing.
+	if not clips.has(clip_name):
+		return false
+	var raw_frames: Variant = clips[clip_name]
+	if typeof(raw_frames) != TYPE_ARRAY or (raw_frames as Array).is_empty():
+		return false
+	if active_clip == clip_name:
+		return true
+	active_clip = clip_name
+	anim_time = 0.0
+	frame = clampi(int((raw_frames as Array)[0]), 0, maxi(frames - 1, 0))
+	queue_redraw()
+	return true
+
+
+func stop() -> void:
+	## Stop clip playback and return to frame 0.
+	if active_clip == "" and frame == 0 and anim_time == 0.0:
+		return
+	active_clip = ""
+	anim_time = 0.0
+	frame = 0
+	queue_redraw()
+
+
+func advance_anim(delta: float) -> bool:
+	## Advance the active clip using delta time. Returns true if the frame changed.
+	if active_clip == "" or not clips.has(active_clip) or fps <= 0.0:
+		return false
+	var seq: Array = clips[active_clip]
+	if seq.is_empty():
+		return false
+	var step := 1.0 / fps
+	anim_time += maxf(delta, 0.0)
+	var idx := int(floor(anim_time / step)) % seq.size()
+	var next_frame := clampi(int(seq[idx]), 0, maxi(frames - 1, 0))
+	if next_frame != frame:
+		frame = next_frame
+		queue_redraw()
+		return true
+	return false
 
 
 func slice_rect(z: int) -> Rect2:
 	## Where slice z lives in the strip, as a pixel rectangle.
-	## Rows run 0 (roof) to count-1 (ground) down the strip, columns left to right.
-	return Rect2(z * slice_w, 0, slice_w, slice_h)
+	## Columns run left to right (ground to roof); rows run top to bottom per frame.
+	return Rect2(z * slice_w, frame * slice_h, slice_w, slice_h)
 
 
 func source_index(z: int) -> int:
@@ -159,7 +227,7 @@ func slice_transform(z: int, at: float) -> Transform2D:
 	## The transform that places slice z for a stack turned by `at` radians.
 	## Rotation happens about the slice centre, never about its top-left corner:
 	## a corner pivot makes the stack wobble as it turns.
-	var centre := Vector2((slice_w - 1) * 0.5, (slice_h - 1) * 0.5)
+	var centre := Vector2(slice_w * 0.5, slice_h * 0.5)
 	var to_origin := Transform2D(0.0, -centre)
 	var spin_t := Transform2D(at, Vector2.ZERO)
 	var pitch := Transform2D(Vector2(1, 0), Vector2(0, squash), Vector2(0, -roundf(z * spacing)))
@@ -181,13 +249,21 @@ func draw_plan(at: float) -> Array:
 		return plan
 	var to_screen := Transform2D(Vector2(pixel_scale, 0), Vector2(0, pixel_scale), pivot())
 	for z in count:
-		plan.append({"rect": slice_rect(source_index(z)), "xform": slice_transform(z, at) * to_screen})
+		plan.append({"rect": slice_rect(source_index(z)), "xform": to_screen * slice_transform(z, at)})
 	return plan
 
 
 func _draw() -> void:
 	draw_count += 1
-	for item in draw_plan(turn):
+	var slices := draw_plan(turn)
+	if outline and strip != null:
+		var offsets := [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]
+		for off in offsets:
+			var shift := Transform2D(0.0, off * float(pixel_scale))
+			for item in slices:
+				draw_set_transform_matrix(shift * item["xform"])
+				draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"], Color.BLACK)
+	for item in slices:
 		draw_set_transform_matrix(item["xform"])
 		draw_texture_rect_region(strip, Rect2(Vector2.ZERO, Vector2(slice_w, slice_h)), item["rect"])
 	draw_set_transform_matrix(Transform2D.IDENTITY)

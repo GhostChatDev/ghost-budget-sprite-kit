@@ -101,12 +101,14 @@ func run_checks() -> void:
 	root.add_child(main)
 	var stack: Node = main.get_node("stack")
 	ok(stack.loaded, "the viewer loaded the strip (%s)" % stack.load_error)
-	var metadata = JSON.parse_string(FileAccess.get_file_as_string("res://art/hero_strip.json"))
+	var metadata = JSON.parse_string(FileAccess.get_file_as_string(stack.meta_path))
 	var expected_from_json: int = -1
+	var expected_frames: int = 1
 	if metadata is Dictionary:
 		expected_from_json = int(metadata.get("count", -1))
-	ok(expected_from_json > 0, "hero strip JSON has a positive slice count (%d)" % expected_from_json)
-	ok(stack.count == expected_from_json, "viewer count matches hero strip JSON (%d)" % expected_from_json)
+		expected_frames = maxi(1, int(metadata.get("frames", 1)))
+	ok(expected_from_json > 0, "strip JSON has a positive slice count (%d)" % expected_from_json)
+	ok(stack.count == expected_from_json, "viewer count matches strip JSON (%d)" % expected_from_json)
 	# The JSON names the strip's own size as well as its slice count. Both must
 	# match the PNG that is really on disk, so a strip with the wrong number of
 	# slices cannot pass just because the JSON was written from it.
@@ -116,8 +118,8 @@ func run_checks() -> void:
 		"the JSON's strip size matches the PNG on disk (%dx%d)" % [stack.strip.get_width(), stack.strip.get_height()])
 	ok(stack.strip != null and stack.strip.get_width() == stack.count * stack.slice_w,
 		"strip width is count * slice_w = %d" % (stack.count * stack.slice_w))
-	ok(stack.strip != null and stack.strip.get_height() == stack.slice_h,
-		"strip height is slice_h = %d" % stack.slice_h)
+	ok(stack.strip != null and stack.strip.get_height() == expected_frames * stack.slice_h,
+		"strip height is frames * slice_h = %d" % (expected_frames * stack.slice_h))
 
 	var plan: Array = stack.draw_plan(0.7)
 	ok(plan.size() == stack.count, "draw plan has one entry per slice (%d)" % plan.size())
@@ -135,6 +137,41 @@ func run_checks() -> void:
 		ok(near(last.end.x, float(stack.strip.get_width())), "the last rect ends at the strip's right edge")
 
 	main.queue_free()
+
+	print("golden matrix contract")
+	var golden_text := FileAccess.get_file_as_string("res://tests/plan_golden.json")
+	var golden: Variant = JSON.parse_string(golden_text)
+	ok(golden is Dictionary and golden.has("cases"), "plan_golden.json loads")
+	if golden is Dictionary and golden.has("cases"):
+		var script_g: GDScript = load("res://sprite_stack.gd")
+		var gs: Node2D = script_g.new()
+		var golden_ok := true
+		for tc in golden["cases"]:
+			var m: Dictionary = tc["meta"]
+			gs.set("count", int(m["count"]))
+			gs.set("slice_w", int(m["slice_w"]))
+			gs.set("slice_h", int(m["slice_h"]))
+			gs.set("squash", float(m["squash"]))
+			gs.set("spacing", float(m["spacing"]))
+			gs.set("frames", int(m["frames"]))
+			gs.set("frame", int(tc["frame"]))
+			gs.set("pixel_scale", int(tc["scale"]))
+			gs.set("loaded", true)
+			var gp: Array = gs.call("draw_plan", float(tc["turn"]))
+			var entry: Dictionary = gp[int(tc["z"])]
+			var rect: Rect2 = entry["rect"]
+			var xf: Transform2D = entry["xform"]
+			var ex: Dictionary = tc["expected"]
+			var em: Array = ex["m"]
+			if not (near(rect.position.x, float(ex["sx"])) and near(rect.position.y, float(ex["sy"]))
+					and near(rect.size.x, float(ex["sw"])) and near(rect.size.y, float(ex["sh"]))
+					and near(xf.x.x, float(em[0]), 0.002) and near(xf.x.y, float(em[1]), 0.002)
+					and near(xf.y.x, float(em[2]), 0.002) and near(xf.y.y, float(em[3]), 0.002)
+					and near(xf.origin.x, float(em[4]), 0.002) and near(xf.origin.y, float(em[5]), 0.002)):
+				golden_ok = false
+				print("    mismatch on %s" % tc["name"])
+		ok(golden_ok, "all %d golden cases match sprite_stack.gd" % (golden["cases"] as Array).size())
+		gs.free()
 
 
 func _finish() -> void:

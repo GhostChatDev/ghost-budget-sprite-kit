@@ -364,7 +364,7 @@ def test_three_view_paint_keeps_side_colour_and_reports_a_black_hole():
         "back": np.full((2, 2), 0x808080, dtype=np.int32),
     }
     strip, occ = strip_from_views(views)
-    expected = round(0x12 * 0.74)
+    expected = round(0x80 * 0.74)
     assert strip.slice_at(0)[..., 0][occ[0]].min() == expected
     views["side"][:] = EMPTY
     strip, occ = strip_from_views(views)

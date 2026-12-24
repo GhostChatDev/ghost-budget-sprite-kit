@@ -54,16 +54,18 @@ def test_estimate_comparison_measures_the_sheet_and_detects_a_removed_voxel(tmp_
 def test_estimate_overlap_regression(tmp_path):
     # Baseline for this sheet and rough estimate, not the unknown original model.
     model = estimated_hero()
-    carved = carve_three_views(shrink_views(load_views(SHEET), 64))
+    carved = carve_three_views(shrink_views(load_views(SHEET, side_faces="left"), 64))
     assert int(model.solid.sum()) == 7515
-    assert missing_voxels(model, carved) == 1128
-    assert hull_extras(model, carved) == 11138
-    result = run_build(tmp_path, "--sheet", str(SHEET), "--compare-hero-estimate")
+    assert missing_voxels(model, carved) == 1150
+    assert hull_extras(model, carved) == 11196
+    result = run_build(tmp_path, "--sheet", str(SHEET), "--side-faces", "left", "--compare-hero-estimate")
     assert result.returncode == 0, result.stdout + result.stderr
-    comparison = json.loads((tmp_path / "strip.json").read_text())["hero_estimate_comparison"]
+    meta = json.loads((tmp_path / "strip.json").read_text())
+    assert meta["source"]["side_faces"] == "left"
+    comparison = meta["hero_estimate_comparison"]
     assert comparison["model_voxels"] == 7515
-    assert comparison["model_voxels_outside_carve"] == 1128
-    assert comparison["carved_voxels_outside_model"] == 11138
+    assert comparison["model_voxels_outside_carve"] == 1150
+    assert comparison["carved_voxels_outside_model"] == 11196
 
 
 def test_normal_sheet_build_does_not_claim_to_have_a_source_model(tmp_path):
