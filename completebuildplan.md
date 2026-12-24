@@ -10,18 +10,18 @@ Written 2026-12-23 from commit `5b0a7f7` (main). This file is `completebuildplan
 
 The pull request of a step also ticks its box here.
 
-- [ ] Step 1: Make the Godot viewer draw the stack right (S)
-- [ ] Step 2: One direction rule for all views (M)
-- [ ] Step 3: Paint each outside voxel from the view that sees it (S)
-- [ ] Step 4: Measure the blink, and fix the rover's tail (M)
-- [ ] Step 5: Safe CI, pinned versions and AGENTS.md (S)
-- [ ] Step 6: Animation frames in one strip (M)
-- [ ] Step 7: Five sample sprites made in code (M)
-- [ ] Step 8: Web viewer, Phaser example and the public page (L)
-- [ ] Step 9: Sheets that people can really draw (M)
-- [ ] Step 10: Builder page in the browser, no server (L)
-- [ ] Step 11: Files that other tools can read (M)
-- [ ] Step 12: One command to start, and the release (M)
+- [x] Step 1: Make the Godot viewer draw the stack right (S)
+- [x] Step 2: One direction rule for all views (M)
+- [x] Step 3: Paint each outside voxel from the view that sees it (S)
+- [x] Step 4: Measure the blink, and fix the rover's tail (M)
+- [x] Step 5: Safe CI, pinned versions and AGENTS.md (S)
+- [x] Step 6: Animation frames in one strip (M)
+- [x] Step 7: Five sample sprites made in code (M)
+- [x] Step 8: Web viewer, Phaser example and the public page (L)
+- [x] Step 9: Sheets that people can really draw (M)
+- [x] Step 10: Builder page in the browser, no server (L)
+- [x] Step 11: Files that other tools can read (M)
+- [x] Step 12: One command to start, and the release (M)
 
 ## 1. Where it is now
 

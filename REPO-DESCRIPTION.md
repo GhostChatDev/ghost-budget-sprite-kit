@@ -19,7 +19,7 @@ A tiny, dependency-light pipeline that turns four orthographic views of a small 
 sprite stack — a strip of thin slices a 2D game draws bottom to top and spins, so a flat sprite
 becomes a solid object you can turn.
 
-It is not a 3D engine and it does not want to be. Fourteen slices of 11x14 pixels is enough for a
+It is not a 3D engine and it does not want to be. Sixteen slices of 11x14 pixels is enough for a
 rover with a roof, a hull and four wheels, and the whole viewer is one draw loop that runs on a
 phone, a desktop or a Steam Deck. The pipeline writes a strip PNG plus a JSON sidecar that holds
 the exact numbers the viewer needs, and it measures itself on every build: voxels the views

@@ -290,6 +290,10 @@ def _build_vox(args: argparse.Namespace) -> int:
         clips[cname] = cidx
 
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
+    if out.suffix.lower() != ".png":
+        print(f"problem   --out must end in .png (got '{out.name}')")
+        print("result    FAIL")
+        return 1
     json_path = Path(args.json) if args.json else out.with_suffix(".json")
     save_png(strip.rgba, out)
     if args.scale > 1:
@@ -456,6 +460,10 @@ def main() -> int:
             raw = spec["fn"]()
             models = raw if isinstance(raw, list) else [raw]
             s_out = Path(args.out) if (args.out and len(targets) == 1) else ART / f"{sname}_strip.png"
+            if s_out.suffix.lower() != ".png":
+                print(f"problem   --out must end in .png (got '{s_out.name}')")
+                print("result    FAIL")
+                return 1
             s_json = Path(args.json) if (args.json and len(targets) == 1) else s_out.with_suffix(".json")
             s_rc = build_models(
                 name=sname,
@@ -585,6 +593,10 @@ def main() -> int:
         clips[cname] = cidx
 
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
+    if out.suffix.lower() != ".png":
+        print(f"problem   --out must end in .png (got '{out.name}')")
+        print("result    FAIL")
+        return 1
     json_path = Path(args.json) if args.json else out.with_suffix(".json")
     if out.exists() or json_path.exists():
         print(f"replaces  existing {out if out.exists() else json_path}")
