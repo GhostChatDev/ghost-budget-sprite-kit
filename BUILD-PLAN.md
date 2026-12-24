@@ -77,9 +77,9 @@ small, ours, and honest.
 - **Builds:** `view_sheet.py` — load a four-view sheet (top, side, front, back in one row on a
   flat key colour), cut the key colour with a tolerance so a JPEG's noise does not survive, and
   return the same `dict[str, np.ndarray]` shape `voxel_rover.project()` gives today.
-- **Proof:** a new pytest file loads `art/hero_views.png` and asserts four non-empty views of
+- **Proof:** a new pytest file loads a code-made four-view sheet and asserts four non-empty views of
   equal height and a key-colour crop that leaves no magenta rim.
-- **Done when:** `python3 build.py --sheet art/hero_views.png` writes a strip for the hero and
+- **Done when:** `python3 build.py --sheet art/courier_bot_f1_views.png` writes a strip and
   the same four checks report `missing 0`.
 - **Watch out:** a picture cutter is not a carver. Keep the two apart: pictures in, views out.
 

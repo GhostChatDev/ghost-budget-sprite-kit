@@ -3,18 +3,16 @@
 Written by Ghost Code from the task's records after each save.
 
 ## Goal
-Step 12 complete: MIT LICENSE, start.py (--check), tools/release.py (reproducible zip + SHA256SUMS + ORIGIN/LICENSE guards), release.yml workflow, tests/test_release.py, checks.yml unzip test on Godot 4.4.1 & 4.7.2, README & REPO-DESCRIPTION & BUILD-PLAN updated, all CI checks pass
+Unconfirmed hero files deleted; tests updated to use code-made sheets and pass; build.py works without hero_model; art/ORIGIN.md, index.html, and docs updated; reproducible v1.0.0 release zip built and verified; all CI checks pass
 
 ## Done
-- Check CI on 99d6a17 (Step 11 green) and get licence choice (MIT)
-- LICENSE + start.py (one-command launcher with --check)
-- tools/release.py (reproducible zip + SHA256SUMS + checks)
-- tests/test_release.py + .github/workflows/release.yml
-- Update checks.yml (release unzip test on Godot 4.4.1 & 4.7.2)
-- Update README.md, REPO-DESCRIPTION.md, BUILD-PLAN.md & verify CI
+- Inspect all hero references in code, viewer, and tests
 
 ## Left
-- (none)
+- Update build.py, index.html, main.gd, view_sheet.py to drop hero references (in progress)
+- Update tests to use code-made sheets instead of hero_views.png
+- Update art/ORIGIN.md, export_presets.cfg, and docs (README, AGENTS, BUILD-PLAN)
+- Delete hero files, run pytest & release check, commit and verify CI
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
