@@ -3,16 +3,15 @@
 Written by Ghost Code from the task's records after each save.
 
 ## Goal
-Unconfirmed hero files deleted; tests updated to use code-made sheets and pass; build.py works without hero_model; art/ORIGIN.md, index.html, and docs updated; reproducible v1.0.0 release zip built and verified; all CI checks pass
+All unconfirmed hero files deleted; test files updated only with user-approved changes; export_presets.cfg cleaned; pytest and CI pass
 
 ## Done
-- Inspect all hero references in code, viewer, and tests
+- Inspect current branch state and CI failures
 
 ## Left
-- Update build.py, index.html, main.gd, view_sheet.py to drop hero references (in progress)
-- Update tests to use code-made sheets instead of hero_views.png
-- Update art/ORIGIN.md, export_presets.cfg, and docs (README, AGENTS, BUILD-PLAN)
-- Delete hero files, run pytest & release check, commit and verify CI
+- Remove hero_* exclusions from export_presets.cfg (in progress)
+- Wait for user guidance on locked existing test files and deleting hero files
+- Run verification and check_ci
 
 ## Decisions
 - I’ll follow the repo’s build plan and keep fixes small.
