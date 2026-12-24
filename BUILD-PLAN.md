@@ -196,11 +196,12 @@ small, ours, and honest.
 Every row above was re-run from a clean unzip of the delivered zip, not from the working folder:
 
 ```
-python3 build.py        -> result PASS, exit 0   (model 11x14x16, 804 solid voxels;
-                                                  strip 16 slices of 11x14 = 176x14)
-python3 -m pytest tests -> 103 passed, exit 0
+python3 build.py        -> result PASS, exit 0   (model 11x14x16, 818 solid voxels;
+                                                  strip 16 slices of 11x14 = 176x14;
+                                                  thin 0, outside 492 of 526)
+python3 -m pytest tests -> 144 passed, exit 0
 godot --headless ... --script res://test_sprite_stack.gd
-                        -> SMOKE: PASS (17 checks, 0 failed), exit 0
+                        -> SMOKE: PASS (19 checks, 0 failed), exit 0
 godot --headless ... --script res://test_game.gd
                         -> GAME: PASS (25 checks, 0 failed), exit 0
 ```

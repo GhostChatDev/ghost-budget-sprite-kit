@@ -81,15 +81,16 @@ the top slice stays on top, and the order never wraps, so the feet never show ab
 
 ## Last build's numbers
 
-Run from a clean unzip of this folder — Python 3.12 with numpy 2.5.5 and pillow 13.0.0, Godot
-`v4.7.2.stable.official`:
+Run on Python 3.12 with numpy and pillow, Godot `v4.7.2.stable.official`:
 
 ```
-model     11x14x16, 804 solid voxels
-carved    843 voxels, missing 0, invented 39
+model     11x14x16, 818 solid voxels
+carved    857 voxels, missing 0, invented 39
 strip     16 slices of 11x14 = 176x14
-checks    thin 6, key pixels 0, hollow 0, side pixels lost 0 of 135
-repair    refused 6 thin voxels: no neighbour supported by all four views
+checks    thin 0, key pixels 0, hollow 0, side pixels lost 0 of 137 (all want to be small / zero)
+repair    refused 0 thin voxels: no neighbour supported by all four views for at least one thin axis
+outside   492 of 526 outside voxels match model colour
+blink     0 of 0 thin parts disappear at 1x
 result    PASS
 ```
 
@@ -97,7 +98,7 @@ result    PASS
   else is a real bug in the carve.
 - `invented 39` — the hull filled in voxels the model never had. This is honest, not a bug: four
   look directions cannot tell some shapes apart.
-- `thin 6` — voxels only one step wide in some direction. They blink as the stack turns.
+- `thin 0` — voxels only one step wide in some direction. They blink as the stack turns.
 - `key pixels 0` — nothing of the flat cut-out colour leaked into the strip.
 
 ## The strip contract
