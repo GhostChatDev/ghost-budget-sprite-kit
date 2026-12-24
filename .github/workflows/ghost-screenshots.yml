@@ -1432,7 +1432,6 @@ jobs:
               });
               const info = await measure();
               if (info.over > 2) report.overflow[name] = info.over;
-              if (info.text < 20 && info.drawn < 3) report.blank.push(name);
               await page.setViewportSize({ width, height: Math.min(Math.max(info.h, 600), 1800) });
               await page.waitForTimeout(WAIT * 400);
               // A film or animation: photographed partway through, not at its black first frame.
@@ -1442,12 +1441,14 @@ jobs:
                 report.film[name] = film;
                 if (name === "desktop") console.log("FILM: the page animates, so the picture is taken partway through (" + film + ")");
               }
-              const jpg = await page.screenshot({ type: "jpeg", quality: 60 });
+              let jpg = await page.screenshot({ type: "jpeg", quality: 60 });
               // The picture itself decides too, when almost no words can be seen at the moment it is taken: a screen where under
               // 0.2% of it differs from its main colour shows nothing, whatever boxes the page has. (Not on a page with words in
               // view: one short line on a tall white phone screen is under 0.2% too, and it is not blank.) A real film's 960 px stage sat outside a phone's "overflow: hidden"
               // body: its words and boxes were "there", the phone picture was one flat dark colour, and the check passed.
-              if (!report.blank.includes(name) && (await measure().catch(() => ({ text: 99 }))).text < 20) {
+              const blank = async (seen) => {
+                if (seen.text < 20 && seen.drawn < 3) return true;
+                if ((await measure().catch(() => ({ text: 99 }))).text >= 20) return false;
                 const share = await page.evaluate(async (b64) => {
                   const img = new Image();
                   img.src = "data:image/jpeg;base64," + b64;
@@ -1462,7 +1463,14 @@ jobs:
                   for (let i = 0; i < d.length; i += 4) { const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3); count.set(k, (count.get(k) || 0) + 1); }
                   return 1 - Math.max(...count.values()) / (d.length / 4);
                 }, jpg.toString("base64")).catch(() => null);
-                if (share !== null && share < 0.002) report.blank.push(name);
+                return share !== null && share < 0.002;
+              };
+              // Blank is said only after a second look: on a busy machine a page's drawing can come a moment after the first one
+              // (23 Dec 2026: a finished film was called blank on a Mac with other work). A page that shows nothing still shows nothing.
+              if (await blank(info)) {
+                await page.waitForTimeout(WAIT * 1500);
+                jpg = await page.screenshot({ type: "jpeg", quality: 60 });
+                if (await blank(await measure())) report.blank.push(name);
               }
               await writeFile(path.join(OUT, name + ".jpg"), jpg);
               await writeFile(path.join(OUT, name + ".thumb.jpg"), await thumbOf(context, jpg));

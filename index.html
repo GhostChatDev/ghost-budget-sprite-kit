@@ -136,7 +136,7 @@
 
   <div class="controls" role="toolbar" aria-label="Viewer controls">
     <button type="button" id="btn-rover" aria-pressed="true">Rover</button>
-    <button type="button" id="btn-hero" aria-pressed="false">Hero</button>
+    <button type="button" id="btn-courier" aria-pressed="false">Courier Bot</button>
     <button type="button" id="btn-spin" aria-pressed="true">Pause</button>
     <button type="button" id="btn-left" aria-label="Turn left">Turn Left</button>
     <button type="button" id="btn-right" aria-label="Turn right">Turn Right</button>
@@ -157,7 +157,7 @@
 (() => {
   const STRIPS = {
     rover: { img: "art/rover_strip.png", meta: "art/rover_strip.json", label: "Rover" },
-    hero: { img: "art/hero_strip.png", meta: "art/hero_strip.json", label: "Hero" },
+    courier: { img: "art/courier_bot_strip.png", meta: "art/courier_bot_strip.json", label: "Courier Bot" },
   };
   const SCALES = [2, 3, 4, 6];
   const STORAGE_KEY = "slicelab_viewer_state";
@@ -166,7 +166,7 @@
   const ctx = canvas.getContext("2d");
   const statusEl = document.getElementById("status");
   const btnRover = document.getElementById("btn-rover");
-  const btnHero = document.getElementById("btn-hero");
+  const btnCourier = document.getElementById("btn-courier");
   const btnSpin = document.getElementById("btn-spin");
   const btnLeft = document.getElementById("btn-left");
   const btnRight = document.getElementById("btn-right");
@@ -212,7 +212,7 @@
 
   function syncButtons() {
     btnRover.setAttribute("aria-pressed", String(state.current === "rover"));
-    btnHero.setAttribute("aria-pressed", String(state.current === "hero"));
+    btnCourier.setAttribute("aria-pressed", String(state.current === "courier"));
     btnSpin.setAttribute("aria-pressed", String(state.spin));
     btnSpin.textContent = state.spin ? "Pause" : "Spin";
     btnScale.textContent = "Scale: " + SCALES[state.scaleIndex] + "x";
@@ -324,7 +324,7 @@
   }
 
   btnRover.addEventListener("click", () => selectStrip("rover"));
-  btnHero.addEventListener("click", () => selectStrip("hero"));
+  btnCourier.addEventListener("click", () => selectStrip("courier"));
   btnSpin.addEventListener("click", () => {
     state.spin = !state.spin;
     syncButtons();

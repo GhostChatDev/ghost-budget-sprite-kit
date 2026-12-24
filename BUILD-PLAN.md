@@ -184,7 +184,7 @@ small, ours, and honest.
 | A3 carve tests | done | `15 passed` |
 | A4 viewer | done | `SMOKE: PASS (15 checks, 0 failed)` |
 | A5 viewer tests | done | same run, exit 0 |
-| B1 view sheets | done | `view_sheet.py`; `python3 build.py --sheet art/hero_views.png` writes `art/hero_strip.*` (64 slices of 32x21); `tests/test_view_sheet.py`, `tests/test_sheet_build.py` |
+| B1 view sheets | done | `view_sheet.py`; code-made sheets carved into strips in `tests/test_view_sheet.py` and `tests/test_sheet_build.py` (unconfirmed hero files removed before v1.0.0) |
 | B2 view checks | done | `check_views.py`; `tests/test_check_views.py` (a side view 3 px too tall is refused with a sentence) |
 | B3 one palette | done | `palette.py` (`one_palette(views, n)`), used by `build.py`; `tests/test_palette.py` (merged as PR #5) |
 | B4 kill the blink | done | repair pass in `build.py`; `tests/test_repair.py`. The rover still builds with `thin 6`: the repair refuses voxels the four views do not all support, so `thin 0` was not reached |

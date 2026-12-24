@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut a four-view picture sheet into the four views the carver takes.
 
-  python3 view_sheet.py art/hero_views.png   -> prints the size of each view
+  python3 view_sheet.py art/courier_bot_f1_views.png   -> prints the size of each view
 
 The sheet is one picture with the object seen from above, from the side, from
 the front and from the back, in that order in one row, drawn on one flat key

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Write a slice strip to art/ and print what it measured.
 
-  python3 build.py                              -> art/rover_strip.png + art/rover_strip.json
-  python3 build.py --sheet art/hero_views.png   -> art/hero_strip.png + art/hero_strip.json
-  python3 build.py --scale 3                    -> also save a 3x nearest-neighbour strip
+  python3 build.py                                  -> art/rover_strip.png + art/rover_strip.json
+  python3 build.py --sheet art/courier_bot_f1_views.png -> art/courier_bot_f1_strip.png + .json
+  python3 build.py --scale 3                        -> also save a 3x nearest-neighbour strip
 
 Without --sheet it builds the voxel rover and also saves its four views as
 art/rover_views.png. With --sheet it takes the four views from a picture sheet
@@ -41,7 +41,6 @@ from carve import (
     thin_parts,
 )
 from check_views import check_views
-from hero_model import estimated_hero
 from kit_api import (
     MAX_OUTLINE_LOST_PIXELS,
     MAX_OUTLINE_LOST_SHARE,
@@ -432,8 +431,6 @@ def main() -> int:
                     help="playback frames per second for multi-frame strips (default 8)")
     ap.add_argument("--side-faces", choices=("left", "right"), default="right",
                     help="direction the nose points in the sheet's side view")
-    ap.add_argument("--compare-hero-estimate", action="store_true",
-                    help="compare a sheet to the hand-shaped hero estimate (32x21x64 only)")
     ap.add_argument("--height", type=int, default=64,
                     help="cut a sheet's views down to this many pixels tall before carving (default 64)")
     ap.add_argument("--colours", type=int, default=None,
@@ -481,8 +478,6 @@ def main() -> int:
             ap.error("--vox cannot be combined with --sheet")
         return _build_vox(args)
     sheets = args.sheet or []
-    if args.compare_hero_estimate and len(sheets) != 1:
-        ap.error("--compare-hero-estimate requires --sheet (one sheet only)")
 
     # --sheet is always a picture to read. A missing or mistyped path is an
     # error, never a place to write: it must never leave a stand-in picture
@@ -589,25 +584,9 @@ def main() -> int:
             return 1
         clips[cname] = cidx
 
-    estimate_checks = None
-    if args.compare_hero_estimate:
-        estimate = estimated_hero()
-        if estimate.solid.shape != occ.shape:
-            print(f"problem   hero estimate is {estimate.size}; sheet is {(w, l, h)}")
-            print("result    FAIL")
-            return 1
-        estimate_checks = {
-            "kind": "hand-shaped estimate, not ground truth",
-            "model_voxels": int(estimate.solid.sum()),
-            "model_voxels_outside_carve": missing_voxels(estimate, occ),
-            "carved_voxels_outside_model": hull_extras(estimate, occ),
-        }
-
     out = Path(args.out) if args.out else ART / f"{name}_strip.png"
     json_path = Path(args.json) if args.json else out.with_suffix(".json")
     if out.exists() or json_path.exists():
-        # A sheet named hero_views.png writes art/hero_strip.png, the strip the
-        # Godot viewer reads. Say so, so replacing it is never a surprise.
         print(f"replaces  existing {out if out.exists() else json_path}")
     save_png(strip.rgba, out)
     if args.scale > 1:
@@ -659,8 +638,6 @@ def main() -> int:
         meta["fps"] = args.fps
     if clips:
         meta["clips"] = clips
-    if estimate_checks is not None:
-        meta["hero_estimate_comparison"] = estimate_checks
     json_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     c = meta["checks"]
@@ -672,11 +649,6 @@ def main() -> int:
         print(f"sheet     {sheet_label} ({'four views' if has_top else 'side, front and back only, no top view'})")
         print(f"carved    {int(occ.sum())} voxels from the views (w {w} x l {l} x h {h})")
         print("checks    missing unknown (no source model)")
-    if estimate_checks is not None:
-        print(f"estimate  {estimate_checks['model_voxels']} model voxels; "
-              f"{estimate_checks['model_voxels_outside_carve']} outside the carve; "
-              f"{estimate_checks['carved_voxels_outside_model']} carved voxels outside the estimate "
-              "(estimate, not ground truth)")
     print(f"strip     {strip.count} slices of {strip.slice_w}x{strip.slice_h} = {meta['strip_w']}x{meta['strip_h']}")
     print(f"art       {out}")
     print(f"meta      {json_path}")
