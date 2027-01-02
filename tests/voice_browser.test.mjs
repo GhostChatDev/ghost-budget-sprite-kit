@@ -14,12 +14,13 @@ test("write, pick, speak, save; and a clear word when the natural voices can not
     await page.fill("#find", "robot"); assert.deepEqual(await page.locator("#voices strong").allTextContents(), ["Bolt"]);
     await page.click("[aria-label='Keep Bolt as a favourite']"); await page.click("#voices .pick"); await page.fill("#find", "");
     await page.click("text=Favourites"); assert.equal(await page.locator("#voices li").count(), 1);
-    await page.fill("#text", "Beep. <b>Hello</b> [pause 1s] world."); await page.click("#go"); await page.waitForSelector("#made audio");
+    await page.fill("#text", "Beep. <b>Hello</b> [pause 1s] world."); assert.ok(await page.isHidden("#accent-row")); assert.ok((await page.locator("#style option").allTextContents()).includes("Whisper")); await page.click("#go"); await page.waitForSelector("#made audio");
     assert.match(await page.textContent("#made"), /Bolt.*<b>Hello/); assert.match(await page.textContent("#say"), /^Done/);
-    const [file] = await Promise.all([page.waitForEvent("download"), page.click("text=Save the sound")]); assert.match(file.suggestedFilename(), /^bolt.*\.wav$/);
-    assert.ok((await page.locator("#made audio").evaluate((a) => new Promise((ok) => { if (a.duration) ok(a.duration); a.onloadedmetadata = () => ok(a.duration); }))) > 2);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("text=Save the sound")]); assert.match(file.suggestedFilename(), /^bolt.*\.mp3$/);
+    for (const [name, end] of [["WAV", "wav"], ["OGG", "ogg"]]) { await page.click(`#formats >> text=${name}`); assert.equal(await page.isHidden("#quality-row"), end === "wav"); await page.click("#go"); await page.waitForSelector(`#made a[download$=".${end}"]`); assert.ok(Math.abs(await page.locator("#made audio").first().evaluate((a) => new Promise((ok, no) => { a.onerror = () => no(new Error("not playable")); if (a.duration) ok(a.duration); a.onloadedmetadata = () => ok(a.duration); })) - (await page.locator("#made audio").last().evaluate((a) => a.duration))) < 0.3, end); }
+    assert.ok((await page.locator("#made audio").first().evaluate((a) => new Promise((ok) => { if (a.duration) ok(a.duration); a.onloadedmetadata = () => ok(a.duration); }))) > 2);
     await page.click("text=All"); await page.click("li[data-id=nora] .pick"); await page.context().setOffline(true); await page.click("#go"); await page.waitForSelector("#say.wrong"); assert.match(await page.textContent("#say"), /could not be loaded/); assert.ok(await page.isEnabled("#go"));
-    await page.context().setOffline(false); await page.reload(); assert.equal(await page.textContent("#name"), "Nora"); assert.match(await page.inputValue("#text"), /Hello/);
+    await page.context().setOffline(false); await page.reload(); assert.equal(await page.textContent("#name"), "Nora"); assert.ok(await page.isVisible("#accent-row")); assert.equal(await page.getAttribute("#formats >> text=OGG", "aria-pressed"), "true"); assert.match(await page.inputValue("#text"), /Hello/);
     assert.deepEqual(faults, []); await page.close();
   }
 }));

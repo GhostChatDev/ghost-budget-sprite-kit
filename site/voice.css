@@ -29,6 +29,9 @@ textarea { resize: vertical; min-height: 150px; }
 .round[aria-pressed="true"] svg { fill: var(--accent); stroke: var(--accent); }
 .who { display: flex; align-items: center; gap: 12px; margin: 0; }
 .field { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-weight: 600; margin: 4px 0; }
+.field[hidden], .seg[hidden] { display: none; }
+.seg { border: 0; margin: 10px 0 0; padding: 0; }
+.seg legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .field select, .field input { grid-column: 1 / -1; }
 .field input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
 output { color: var(--accent); font-variant-numeric: tabular-nums; }

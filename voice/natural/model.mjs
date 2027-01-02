@@ -1,7 +1,9 @@
 // Opens the voice model (Kokoro) and lets it speak. The same in the page's worker and in Node: it gets the engine and a way to fetch files.
 import { atRate } from "../math/level.mjs";
 import { INSIDE } from "../math/wave.mjs";
+import { atStrength } from "./moods.mjs";
 import { read, wordList } from "./reader.mjs";
+import { shaped } from "./shape.mjs";
 
 export const RATE = 24000, MOST = 500; // letters of sound in one go
 const ROW = 256;
@@ -15,11 +17,16 @@ export function mixed(parts) {
   for (const [numbers, share] of parts) for (let i = 0; i < out.length; i++) out[i] += (numbers[i] * share) / all;
   return out;
 }
+/** The same throat, with a part of another voice's way of talking: in each row the first half is the sound, the second half the melody and the pace. */
+export function talksLike(own, other, share) { const out = own.slice(); for (let i = 0; i < out.length; i++) if (i % ROW >= ROW / 2) out[i] += (other[i] - own[i]) * share; return out; }
 /** Cuts the stillness off both ends; the pauses are ours to set. */
 export function trimmed(x, still = 0.006, keep = Math.round(0.06 * RATE)) {
   let a = 0, b = x.length; while (a < b && Math.abs(x[a]) < still) a++; while (b > a && Math.abs(x[b - 1]) < still) b--;
   return a === x.length ? x.slice(0, 0) : x.slice(Math.max(0, a - keep), Math.min(x.length, b + keep));
 }
+
+/** Every voice equally loud where it speaks; the feeling makes it louder or softer after that. */
+export function even(x, want = 0.1) { let e = 0, n = 0; for (const v of x) if (Math.abs(v) > 0.003) { e += v * v; n++; } const g = n ? Math.min(12, want / Math.sqrt(e / n)) : 1; return x.map((v) => v * g); }
 
 /** ort: the engine. file(name): the bytes of one of the files in list.json. */
 export function naturalVoice(ort, file) {
@@ -34,13 +41,14 @@ export function naturalVoice(ort, file) {
     return Float32Array.from(out[s.outputNames[0]].data);
   };
   return {
-    /** text: a sentence or two. mix: { voice: share }. A higher pitch is a smaller throat: spoken slower, then played faster. */
-    async speak(text, { mix, british = false, speed = 1, pitch = 1 }) {
-      const { sounds, strange } = read(text, await list(british), british), ids = numbersOf(sounds), style = await voice(mix), pace = Math.min(2, Math.max(0.5, speed / pitch));
+    /** text: a sentence or two. mix: { voice: share }. A higher pitch is a smaller throat: spoken slower, then played faster. feeling: one of moods.mjs, and how strong. */
+    async speak(text, { mix, british = false, speed = 1, pitch = 1, feeling, strength = 1 }) {
+      const mood = feeling ? atStrength(feeling, strength) : null; if (mood) speed *= mood.pace;
+      const { sounds, strange } = read(text, await list(british), british), ids = numbersOf(mood?.loud ? sounds.replace(/\.(?=\s|$)/g, "!") : sounds), own = await voice(mix), style = mood?.like ? talksLike(own, await numbers(mood.like[0]), mood.like[1]) : own, pace = Math.min(2, Math.max(0.5, speed / pitch));
       if (!ids.some((n) => n > 16)) return { wave: new Float32Array(0), strange };
       const parts = []; for (let at = 0; at < ids.length;) { let to = Math.min(ids.length, at + MOST); if (to < ids.length) { const gap = ids.lastIndexOf(16, to); if (gap > at) to = gap; } parts.push(await run(ids.slice(at, to), style, pace)); at = to; }
       const whole = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { whole.set(p, at); at += p.length; }
-      const wave = trimmed(whole); return { wave: pitch === 1 ? wave : Float32Array.from(atRate(wave, INSIDE / pitch)), strange };
+      const wave = trimmed(whole); const high = even(pitch === 1 ? wave : Float32Array.from(atRate(wave, INSIDE / pitch))); return { wave: mood ? shaped(high, RATE, mood) : high, strange };
     },
   };
 }

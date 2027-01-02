@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Comet Kit: Text to speech</title>
-<meta name="description" content="Write words, pick one of 25 voices, and save the sound as a WAV file. Free, without an account; your text stays on your device.">
+<meta name="description" content="Write words, pick one of 25 voices, and save the sound as MP3, WAV or OGG. Free, without an account; your text stays on your device.">
 <link rel="icon" type="image/svg+xml" href="./assets/comet-kit.svg">
 <link rel="stylesheet" href="./comet.css">
 <link rel="stylesheet" href="./voice.css">
@@ -20,7 +20,7 @@
     <h2 id="t1"><span>1</span> Write the words</h2>
     <textarea id="text" rows="7" maxlength="5000" aria-label="The words to speak" placeholder="Once upon a time, a little dragon lived by the sea..."></textarea>
     <div class="row"><span id="count" aria-live="off">0 of 5,000 letters</span><button class="btn" id="pause" type="button">Add a pause</button><button class="btn" id="example" type="button">Show an example</button></div>
-    <p class="small">English only. Write a voice in brackets to change who speaks, like <code>[Walter]</code>.</p>
+    <p class="small">English only. Write a voice in brackets to change who speaks, like <code>[Walter]</code>, and a feeling, like <code>[whisper]</code> or <code>[happy]</code>.</p>
   </section>
   <section class="card" aria-labelledby="t2">
     <h2 id="t2"><span>2</span> Pick a voice</h2>
@@ -33,12 +33,17 @@
     <h2 id="t3"><span>3</span> Set and speak</h2>
     <p class="who"><img id="face" alt="" width="52" height="52"><span><strong id="name"></strong><span id="about"></span></span></p>
     <label class="field">Speaking style <select id="style"></select></label>
+    <p class="small" id="style-says"></p>
+    <label class="field" id="strong-row">Strength of the feeling <output id="strength-out"></output><input id="strength" type="range" min="0.25" max="1.5" step="0.05" value="1"></label>
+    <label class="field" id="accent-row">Accent <select id="accent"><option value="auto">Auto, as this voice speaks</option><option value="american">American</option><option value="british">British</option></select></label>
     <details><summary>More settings</summary>
       <label class="field">Speed <output id="speed-out"></output><input id="speed" type="range" min="0.5" max="2" step="0.05" value="1"></label>
       <label class="field">Pitch <output id="pitch-out"></output><input id="pitch" type="range" min="0.7" max="1.4" step="0.05" value="1"></label>
       <label class="field">Volume <output id="volume-out"></output><input id="volume" type="range" min="10" max="150" step="5" value="100"></label>
       <button class="btn" id="reset" type="button">Set back</button>
     </details>
+    <fieldset class="seg"><legend>File</legend><div class="chips" id="formats"></div></fieldset>
+    <fieldset class="seg" id="quality-row"><legend>Quality</legend><div class="chips" id="quality"></div></fieldset>
     <p class="small" id="load">The first time, the natural voices load 110 MB. After that they stay on this device. The Instant voices need nothing.</p>
     <button class="btn main" id="go" type="button">Make the sound</button>
     <button class="btn" id="stop" type="button" hidden>Stop</button>

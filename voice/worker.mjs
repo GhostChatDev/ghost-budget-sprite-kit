@@ -1,7 +1,8 @@
 // Speaks beside the page, so the page stays quick. In: { id, order }. Out: loading, done pieces, the sound, or what went wrong.
 import { fetched, checked, FILES, FIRST, FROM, STORE } from "./natural/files.mjs";
 import { naturalVoice } from "./natural/model.mjs";
-import { srtOf, talk, wavOf } from "./talk.mjs";
+import { fileOf } from "./formats.mjs";
+import { srtOf, talk } from "./talk.mjs";
 
 let job = 0, came = 0, all = 0;
 const kept = async () => { try { return await caches.open(STORE); } catch { return null; } }; // a private window may have no store
@@ -27,7 +28,7 @@ const natural = () => (there ??= (async () => {
 onmessage = async ({ data: { id, order } }) => {
   job = id;
   try {
-    const made = await talk(order, { natural, told: (done, of) => postMessage({ id, done, of }) }), wav = wavOf(made.wave, made.rate);
-    postMessage({ id, wav, seconds: made.seconds, lines: made.lines, notes: made.notes, srt: srtOf(made.lines) }, [wav.buffer]);
+    const made = await talk(order, { natural, told: (done, of) => postMessage({ id, done, of }) }), file = await fileOf(made.wave, made.rate, order.format, order.high);
+    postMessage({ id, file, seconds: made.seconds, lines: made.lines, notes: made.notes, srt: srtOf(made.lines) }, [file.buffer]);
   } catch (e) { postMessage({ id, wrong: e?.message || "That did not work. Please try again." }); }
 };

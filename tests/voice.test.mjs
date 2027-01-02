@@ -46,9 +46,9 @@ test("a long text is cut at sentences, nothing is lost and no piece is too long"
 });
 
 test("marks in the text change the voice, the feeling and the pause; what is not known is said", () => {
-  const { steps, odd } = plan("[Bolt] Beep. [sad] No. [pause 2s] [Walter] Hi. [sad] Well. [blue] 你好 fine.\nNew line.");
+  const { steps, odd } = plan("[Bolt] Beep. [sad] No. [lively] [sad] [pause 2s] [Walter] Hi. [sad] Well. [blue] 你好 fine.\nNew line.");
   assert.deepEqual(steps.map((s) => s.pause ?? `${s.voice.id} ${s.feeling ?? ""} ${s.text}`), ["bolt  Beep.", "bolt sad No.", 2, "walter  Hi.", "walter sad Well.", "walter sad 你好 fine.", 0.55, "walter sad New line."]);
-  assert.match(odd.join("|"), /Walter has no "sad"\|\[blue\] is no voice.*\|only English/);
+  assert.match(odd.join("|"), /Bolt has no "lively"\|\[blue\] is no voice.*\|only English/);
 });
 
 test("rude orders get one plain sentence", () => {
@@ -93,7 +93,7 @@ test("make_voice writes a WAV and subtitles, and says plainly what is wrong", as
   try {
     const got = await runToolDirect("make_voice", { text: "Hello! [Bolt] Beep.", voice: "Ada", feeling: "happy" }, { outDir }), said = JSON.parse(got.content[0].text);
     assert.ok(!got.isError); assert.equal(fs.statSync(said.wavPath).size, said.sizeBytes); assert.match(fs.readFileSync(said.srtPath, "utf8"), /Beep\./); assert.deepEqual(said.lines.map((l) => l.voice), ["Ada", "Bolt"]);
-    for (const args of [{}, { text: "hi", voice: "Bob" }, { text: "hi", speed: 9 }, { text: "hi", voice: "Ada", feeling: "lively" }]) assert.ok((await runToolDirect("make_voice", args, { outDir })).isError);
+    for (const args of [{}, { text: "hi", voice: "Bob" }, { text: "hi", speed: 9 }, { text: "hi", voice: "Ada", feeling: "lively" }, { text: "hi", voice: "Ada", format: "ogg" }, { text: "hi", accent: "welsh" }, { text: "hi", strength: 3 }]) assert.ok((await runToolDirect("make_voice", args, { outDir })).isError);
   } finally { fs.rmSync(outDir, { recursive: true, force: true }); }
 });
-test("styles fit their voices", () => { for (const v of VOICES) assert.deepEqual(stylesOf(v, FEELINGS), v.mix ? Object.keys(STYLES) : FEELINGS); });
+test("styles fit their voices", () => { for (const v of VOICES) assert.deepEqual(stylesOf(v, FEELINGS), ["auto", ...(v.mix ? Object.keys(STYLES) : []), ...FEELINGS]); });

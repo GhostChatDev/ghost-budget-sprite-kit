@@ -34,7 +34,8 @@ export const VOICES = [
 ];
 export const voiceOf = (name) => { const n = String(name ?? "nora").trim().toLowerCase(); return VOICES.find((v) => v.id === n || v.name.toLowerCase() === n); };
 
-// The natural voices take their feeling from the words; a style only sets how fast and how high they speak.
+// A style only sets how fast and how high a natural voice speaks; the nine feelings (natural/moods.mjs, math/feel.mjs) are for every voice.
 export const STYLES = { normal: [1, 1], calm: [0.9, 0.985], story: [0.93, 1], lively: [1.08, 1.03], quick: [1.2, 1] };
-/** What can be chosen for this voice: feelings for the math voices, styles for the natural ones. */
-export const stylesOf = (voice, feelings) => (voice.mix ? Object.keys(STYLES) : feelings);
+/** What can be chosen for this voice. auto: each sentence gets the feeling that fits its words. */
+export const stylesOf = (voice, feelings) => ["auto", ...(voice.mix ? Object.keys(STYLES) : []), ...feelings];
+export const ACCENTS = ["auto", "american", "british"];
