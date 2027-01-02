@@ -99,8 +99,8 @@ async function checkWidth(browser, width) {
     await page.waitForFunction(() => Number(document.getElementById("hear").dataset.seconds) > 0);
     ok(true, `gallery ${width}: the well's sound plays`);
     await page.click("#copy");
-    const copied = await page.waitForFunction(() => /Copied|Selected/.test(document.getElementById("copy").textContent), null, { timeout: 5000 })
-      .then(() => true, () => false); // copying answers a moment after the click
+    const copied = await page.waitForFunction(() => /Copied|Selected/.test(document.getElementById("copy").textContent), null, { timeout: 5000, polling: 50 })
+      .then(() => true, () => false); // copying answers a moment after the click, and the word stays for two seconds: looked for by the clock, as a page beside nineteen others may not be drawn that often
     ok(copied, `gallery ${width}: the prompt can be copied`);
     await page.click("#close");
     await page.locator(".card:visible").last().click();

@@ -48,6 +48,11 @@ async function runWidth(browser, width) {
   const over = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
   ok(over <= 0, `3d ${width}: no sideways scrolling (over by ${over}px)`);
 
+  const pressed = () => page.locator("#templates .chip[aria-pressed=true]").allTextContents();
+  ok((await pressed()).join() === "Shed", `3d ${width}: the open template is marked (${await pressed()})`);
+  const gap = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll(".top-grid > .card")].map((c) => c.getBoundingClientRect()); return Math.max(b.top - a.bottom, b.left - a.right); });
+  ok(gap >= 8, `3d ${width}: room between the two cards (${gap}px)`);
+
   // Turn with pointer drag changes the canvas pixels.
   const before = await page.locator("#stage").screenshot();
   const box = await page.locator("#stage").boundingBox();
@@ -92,6 +97,22 @@ async function runWidth(browser, width) {
   await page.click("#build-recipe");
   await page.waitForFunction(() => document.getElementById("status").textContent.includes("tiny-tower ready"), null, { timeout: 10000 });
   ok((await page.locator(".part-row").count()) === 1, `3d ${width}: pasted recipe builds`);
+
+  ok((await pressed()).length === 0, `3d ${width}: no template is marked for a pasted recipe`);
+
+  // The two small pictures: one even background, and both from the same side (front red, back blue).
+  const two = { name: "two-ends", size: [10, 30, 10], palette: { red: "#d02020", blue: "#2040d0" }, parts: [{ name: "front", shape: "box", at: [1, 15, 0], size: [8, 14, 8], colour: "red" }, { name: "back", shape: "box", at: [1, 1, 0], size: [8, 14, 8], colour: "blue" }] };
+  await page.fill("#recipe-input", JSON.stringify(two));
+  await page.click("#build-recipe");
+  await page.waitForFunction(() => document.getElementById("status").textContent.includes("two-ends ready"), null, { timeout: 10000 });
+  const panes = await page.evaluate(() => ["mini-3d", "mini-sprite"].map((id) => {
+    const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, mean = { red: [0, 0], blue: [0, 0] };
+    for (let i = 0; i < d.length; i += 4) { const name = d[i] > d[i + 2] + 60 ? "red" : d[i + 2] > d[i] + 60 ? "blue" : null; if (name) { mean[name][0] += (i / 4) % c.width; mean[name][1] += 1; } }
+    const dot = (x, y) => [...d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3)].join(), edge = c.width - 3;
+    return { backs: [...new Set([dot(2, 2), dot(edge, 2), dot(16, 16), dot(210, 4), dot(210, 24), dot(12, 100)])], frontIsRight: mean.red[0] / mean.red[1] > mean.blue[0] / mean.blue[1] };
+  }));
+  ok(panes.every((p) => p.backs.length === 1) && panes[0].backs[0] === panes[1].backs[0], `3d ${width}: one even background in both small pictures (${panes.map((p) => p.backs.join(" / ")).join(" | ")})`);
+  ok(panes[0].frontIsRight === panes[1].frontIsRight, `3d ${width}: both small pictures show the same side`);
 
   const overAfter = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
   ok(overAfter <= 0, `3d ${width}: still no sideways scroll after interactions`);
