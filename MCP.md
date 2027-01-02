@@ -10,7 +10,7 @@ What it can make:
 - Sprite strips as `.png` with the matching `.json` metadata our sprite viewer reads.
 - Game sound effects, synthwave and chiptune songs as 44.1 kHz stereo 16-bit `.wav` files.
 
-Your files stay on your computer. Nothing is uploaded. There are no accounts. One tool uses the network: `make_voice` fetches its natural voices once (110 MB, from this repository) and checks them; your words are never sent. You only need Node 22 installed; you do not run `npm install`.
+Your files stay on your computer. Nothing is uploaded. There are no accounts. Two tools use the network, once each, to fetch a free model and check it: `make_voice` (110 MB) and `make_transcript` (64 MB, or 49 MB after the voices). Your words and sounds are never sent. You only need Node 22 installed; you do not run `npm install`.
 
 ## 1. Set up once (2 minutes)
 
@@ -131,7 +131,9 @@ Save, then click Start above the server in the file (or run `MCP: List Servers` 
 | `make_sheet` | A 3D thing seen from 4 or 8 directions | sheet `.png`, `.json` |
 | `make_pack` | Several of any kind in one ZIP that opens as a Godot project | `.zip` |
 | `make_sound` | Sound effect from a sound recipe | `.wav` |
-| `make_voice` | English words spoken by one of 25 voices, also several in one dialogue | `.wav`, `.srt` |
+| `make_voice` | English words spoken by one of 25 voices with nine feelings, also several in one dialogue | `.wav` or `.mp3`, `.srt` |
+| `make_transcript` | What is said in a recording (a WAV in the output folder), in 99 languages | `.txt`, `.srt`, `.vtt` |
+| `make_clean_sound` | A recording without noise and long pauses, evenly loud, or in another voice | `.wav` or `.mp3` |
 | `make_song` | Synthwave or chiptune song or seamless loop (4-45 seconds) | `.wav` |
 
 `list_templates` gives `id | name | group` for each template. `get_template` gives one with `id`, `name`, `group`, `prompt` and `recipe`; for a 3D one (`group` is `"3d"`) you can pass the recipe straight to `make_3d` or `make_sprite`.

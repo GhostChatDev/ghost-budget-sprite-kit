@@ -15,8 +15,8 @@ export function atRate(x, rate) {
 }
 
 const through = (x, { b, a }) => { const y = new Float64Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[0] * y1 - a[1] * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; };
-function shelf(f, db, rate) { const g = 10 ** (db / 20), k = Math.tan((Math.PI * f) / rate), q = 0.7071752, h = g ** 0.4996667, a0 = 1 + k / q + k * k; return { b: [(g + (h * k) / q + k * k) / a0, (2 * (k * k - g)) / a0, (g - (h * k) / q + k * k) / a0], a: [(2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0] }; }
-function high(f, q, rate) { const k = Math.tan((Math.PI * f) / rate), a0 = 1 + k / q + k * k; return { b: [1 / a0, -2 / a0, 1 / a0], a: [(2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0] }; }
+export function shelf(f, db, rate) { const g = 10 ** (db / 20), k = Math.tan((Math.PI * f) / rate), q = 0.7071752, h = g ** 0.4996667, a0 = 1 + k / q + k * k; return { b: [(g + (h * k) / q + k * k) / a0, (2 * (k * k - g)) / a0, (g - (h * k) / q + k * k) / a0], a: [(2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0] }; }
+export function high(f, q, rate) { const k = Math.tan((Math.PI * f) / rate), a0 = 1 + k / q + k * k; return { b: [1 / a0, -2 / a0, 1 / a0], a: [(2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0] }; }
 
 // Loudness as in ITU-R BS.1770: blocks of 0.4 s, the quiet ones don't count.
 export function lufs(x, rate) {

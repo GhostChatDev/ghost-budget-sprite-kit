@@ -24,6 +24,7 @@ import { writeFrames } from "./godot_frames.mjs";
 import { runTemplateTool, templateSpecs } from "./tools_templates.mjs";
 import { heroSpecs, runHeroTool } from "./tools_hero.mjs";
 import { own } from "./own_tools.mjs";
+import { runSoundIn, soundInSpecs } from "./tools_sound_in.mjs";
 import { runMakeVoice, voiceSpecs } from "./tools_voice.mjs";
 import { isPerson, lookAtPerson, personRules, personSpecs, runMakePerson } from "./tools_person.mjs";
 
@@ -70,6 +71,7 @@ export function buildToolSpecs() {
     { name: "make_sound", description: "Render a sound effect recipe to a 44.1 kHz stereo 16-bit WAV file in the output folder. Example: {\"recipe\":{\"kind\":\"sword\",\"weight\":\"heavy\",\"material\":\"rusty\",\"seed\":7}}", inputSchema: { type: "object", properties: { recipe: recipeProp("Sound recipe (kind must not be music)") }, required: ["recipe"], additionalProperties: false } },
     { name: "make_song", description: "Render a synthwave song or seamless loop to a 44.1 kHz stereo 16-bit WAV file (length 4-45 seconds). Example: {\"recipe\":{\"kind\":\"music\",\"tempo\":104,\"mood\":\"neon\",\"length\":16,\"seed\":7}}", inputSchema: { type: "object", properties: { recipe: recipeProp("Music recipe"), loop: { type: "boolean", description: "Override seamless loop flag" } }, required: ["recipe"], additionalProperties: false } },
     ...voiceSpecs(),
+    ...soundInSpecs(),
     ...lookSpecs(recipeProp),
     ...partSpecs(recipeProp),
     ...measureSpecs(recipeProp),
@@ -257,6 +259,7 @@ export async function runToolDirect(name, args, ctx) {
         return fail(`Could not render sprite (${err.message}); check part positions and sizes.`);
       }
     }
+    if (name === "make_transcript" || name === "make_clean_sound") { const base = baseOf(`${slugOf(String(args.sound ?? "sound").replace(/\.wav$/i, ""))}-${name === "make_transcript" ? "words" : "clean"}-${n}`); return answer(await runSoundIn(name, args, ctx.outDir, (end, bytes) => writeInOut(ctx, `${base}${end}`, bytes))); }
     if (name === "make_voice") { const base = baseOf(`${slugOf(args.voice ?? "nora")}-voice-${n}`); return answer(await runMakeVoice(args, (end, bytes) => writeInOut(ctx, `${base}${end}`, bytes))); }
     if (name === "make_sound") {
       const recipe = args.recipe;

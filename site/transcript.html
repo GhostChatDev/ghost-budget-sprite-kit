@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet Kit: Speech to text</title>
+<meta name="description" content="Turn speech in a sound or a video into text and subtitles, in many languages. Free, without an account; your file stays on your device.">
+<link rel="icon" type="image/svg+xml" href="./assets/comet-kit.svg">
+<link rel="stylesheet" href="./comet.css">
+<link rel="stylesheet" href="./voice.css">
+<link rel="stylesheet" href="./sound-tools.css">
+</head>
+<body>
+<main>
+  <header class="hero-head">
+    <a class="home" href="./index.html">Comet Kit</a>
+    <h1>Speech to text</h1>
+    <a href="./voice.html">Text to speech</a>
+  </header>
+  <section class="card" aria-labelledby="t1">
+    <h2 id="t1"><span>1</span> Choose a sound</h2>
+    <div class="drop" id="in">
+      <p>Drop a sound or a video here, up to 60 minutes.</p>
+      <div class="row"><label class="btn">Choose a file<input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.mp4,.webm,.mov" aria-label="Choose a sound or a video"></label><button class="btn" type="button" data-record>Record</button></div>
+      <p data-name></p>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="t2">
+    <h2 id="t2"><span>2</span> Write it down</h2>
+    <label class="field">Language spoken <select id="language"></select></label>
+    <p class="small">The first time, the listener loads 64 MB. After that it stays on this device. It is a small one: clear speech works best, and names may need a correction.</p>
+    <button class="btn main" id="go" type="button">Write it down</button>
+    <button class="btn" id="stop" type="button" hidden>Stop</button>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <p id="say" role="status"></p>
+  </section>
+  <section class="card" id="done" aria-labelledby="t3" hidden>
+    <h2 id="t3"><span>3</span> Read, correct and save</h2>
+    <audio id="play" controls></audio>
+    <p class="small">Tap a time to hear that place. Correct the words right here; your files get what you wrote.</p>
+    <ol class="lines" id="lines"></ol>
+    <div class="row"><button class="btn" id="copy" type="button">Copy the text</button><button class="btn" data-save="txt" type="button">Save text</button><button class="btn" data-save="srt" type="button">Save subtitles (SRT)</button><button class="btn" data-save="vtt" type="button">Save for the web (VTT)</button></div>
+  </section>
+  <footer class="small">Your sound stays on your device. The text is yours. The listener is Whisper tiny by OpenAI with Silero VAD, both free models under the MIT licence; the code around them is our own.</footer>
+</main>
+<script type="module" src="./transcript.js"></script>
+</body>
+</html>

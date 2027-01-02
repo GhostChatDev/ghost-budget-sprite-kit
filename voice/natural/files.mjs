@@ -1,5 +1,7 @@
 // The files of the natural voices. They lie on the branch voice-1 of this repository and are asked for by the exact commit;
 // each one must have the size and the SHA-256 written here, or it is not used. Made by others: see LICENCES.md.
+import { getter } from "../fetch.mjs";
+
 export const FROM = "https://raw.githubusercontent.com/GhostChatDev/Comet-Kit/f3c3238a580fd5db6e98a219eba3a8aa9ec0ae02920059e050d0cbefc33f1fd3";
 export const STORE = "comet-kit-voice-1";
 // name: [bytes, sha256]
@@ -30,18 +32,5 @@ export const FILES = {
 export const FIRST = ["ort-api.mjs", "ort.mjs", "ort.wasm", "kokoro.onnx", "words-us.txt"];
 export const sizeOf = (names) => names.reduce((n, name) => n + FILES[name][0], 0);
 
-const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** The bytes when they are right, else an error in plain words. */
-export async function checked(name, bytes) {
-  const [size, sum] = FILES[name] ?? [];
-  if (bytes.length !== size || hex(await crypto.subtle.digest("SHA-256", bytes)) !== sum) throw new Error(`The voice file ${name} did not arrive whole. Please try again.`);
-  return bytes;
-}
-/** Fetches one file; told(bytes) hears of each piece that arrives. */
-export async function fetched(name, told = () => {}, signal) {
-  let answer; try { answer = await fetch(`${FROM}/${name}`, { signal }); } catch (e) { if (signal?.aborted) throw e; throw new Error("The natural voices could not be loaded. Look at your connection, or take an instant voice."); }
-  if (!answer.ok) throw new Error(`The natural voices could not be loaded (answer ${answer.status}). Try again in a minute, or take an instant voice.`);
-  const size = FILES[name][0], all = new Uint8Array(size), reader = answer.body.getReader(); let at = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; if (at + value.length > size) { reader.cancel(); at = -1; break; } all.set(value, at); at += value.length; told(value.length); }
-  return checked(name, at === size ? all : new Uint8Array(0));
-}
+export const got = getter(FILES, () => FROM, "The natural voices could not be loaded", ", or take an instant voice");
+export const checked = got.checked, fetched = got.fetched;

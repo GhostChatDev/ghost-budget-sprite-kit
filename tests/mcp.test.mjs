@@ -58,7 +58,7 @@ test("comet-kit MCP over real stdio: handshake, tools, resources, prompts, maker
   assert.deepEqual(await c.request("ping"), {});
 
   const { tools } = await c.request("tools/list");
-  const expected = ["list_tools", "check_plan", "list_templates", "get_template", "check_recipe", "make_3d", "make_sprite", "make_sound", "make_song", "make_voice", "get_guide", "look", "change_part", "make_part", "inspect", "measure", "change_feature", "compare", "fit", "library", "can_it_be_made", "open_step", "make_pixel", "make_sheet", "make_pack", "make_game", "make_hero", "list_heroes", "change_hero", "make_person"];
+  const expected = ["list_tools", "check_plan", "list_templates", "get_template", "check_recipe", "make_3d", "make_sprite", "make_sound", "make_song", "make_voice", "make_transcript", "make_clean_sound", "get_guide", "look", "change_part", "make_part", "inspect", "measure", "change_feature", "compare", "fit", "library", "can_it_be_made", "open_step", "make_pixel", "make_sheet", "make_pack", "make_game", "make_hero", "list_heroes", "change_hero", "make_person"];
   assert.deepEqual(tools.map((x) => x.name).sort(), [...expected].sort());
   for (const tool of tools) {
     assert.ok(tool.description.length > 30 && tool.description.includes("{"), `${tool.name} has example`);

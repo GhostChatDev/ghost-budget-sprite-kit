@@ -21,7 +21,9 @@ State on 1 January 2027, checked against the pages in `site/`. "Live" is on the 
 | 9. Your own 3D file | Open a GLB, STL or OBJ, cut it into parts, close the holes | Planned |
 | 10. Realistic people | Faces, hair and cloth | Last |
 | 11. A photo to 3D | A model from a picture | Live (`photo3d.html`, linked from the home page): best with three views, one picture is only a try |
-| 12. Text to speech | 25 voices that read your words aloud, several in one dialogue, as WAV and subtitles | Built (`voice.html`; 19 use the free model Kokoro, 6 are our own math) |
+| 12. Text to speech | 25 voices that read your words aloud, several in one dialogue, with nine feelings, as MP3, WAV, OGG and subtitles | Built (`voice.html`; 19 use the free model Kokoro, 6 are our own math) |
+| 13. Speech to text | What is said in a sound or a video, as text and subtitles | Built (`transcript.html`; uses the free models Whisper tiny and Silero VAD) |
+| 14. Sound cleaner | Noise and long pauses away, even loudness, another voice | Built (`clean.html`; our own math) |
 
 ## Step 4: text to CAD
 

@@ -31,6 +31,8 @@ const BAD = {
   make_sprite: { recipe: { name: "x" } },
   make_sound: { recipe: { kind: "nope" } },
   make_voice: { text: "Hello", voice: "nobody" },
+  make_transcript: { sound: "../secret.wav" },
+  make_clean_sound: { sound: "not-there.wav" },
   make_song: { recipe: { length: 500 } },
   get_guide: { kind: "cars" },
   make_person: { recipe: { kind: "part" } },

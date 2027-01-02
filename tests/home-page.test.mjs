@@ -31,9 +31,9 @@ test("every tool has one door, in a group that says what it is for", () => {
   assert.deepEqual(groups, [
     { name: "Characters", doors: ["Make a hero", "Moves", "Workshop", "Ready characters", "Painted people", "Pixel people"] },
     { name: "Things and places", doors: ["Furniture and houses", "Backgrounds", "Photo to 3D", "Gallery", "3D from a recipe", "Farm"] },
-    { name: "Pictures, sounds and parts", doors: ["Sounds and music", "Text to speech", "Pixel art", "Machine parts"] },
+    { name: "Pictures, sounds and parts", doors: ["Sounds and music", "Text to speech", "Speech to text", "Sound cleaner", "Pixel art", "Machine parts"] },
   ]);
-  assert.equal(doors.length, 16, "each door is whole: a picture, a name, a sentence"); assert.equal(new Set(doors.map((d) => d.to)).size, 16, "no door twice");
+  assert.equal(doors.length, 18, "each door is whole: a picture, a name, a sentence"); assert.equal(new Set(doors.map((d) => d.to)).size, 18, "no door twice");
   for (const d of doors) { assert.ok(d.words.length > 20 && d.words.length < 95, `${d.name}: ${d.words}`); assert.match(d.words, /\.$/, d.name); }
 });
 

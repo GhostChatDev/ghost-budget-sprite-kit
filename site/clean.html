@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet Kit: Sound cleaner</title>
+<meta name="description" content="Take noise and long pauses out of a recording, make it evenly loud, or change the voice. Free, without an account; your file stays on your device.">
+<link rel="icon" type="image/svg+xml" href="./assets/comet-kit.svg">
+<link rel="stylesheet" href="./comet.css">
+<link rel="stylesheet" href="./voice.css">
+<link rel="stylesheet" href="./sound-tools.css">
+</head>
+<body>
+<main>
+  <header class="hero-head">
+    <a class="home" href="./index.html">Comet Kit</a>
+    <h1>Sound cleaner</h1>
+    <a href="./transcript.html">Speech to text</a>
+  </header>
+  <section class="card" aria-labelledby="t1">
+    <h2 id="t1"><span>1</span> Choose a sound</h2>
+    <div class="drop" id="in">
+      <p>Drop a sound or a video here, up to 15 minutes.</p>
+      <div class="row"><label class="btn">Choose a file<input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.mp4,.webm,.mov" aria-label="Choose a sound or a video"></label><button class="btn" type="button" data-record>Record</button></div>
+      <p data-name></p>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="t2">
+    <h2 id="t2"><span>2</span> What to do</h2>
+    <label class="field">Background noise <select id="noise"><option value="off">Leave it</option><option value="soft">Softer</option><option value="normal" selected>Take it out</option><option value="strong">Take out as much as possible</option></select></label>
+    <label class="field">Long pauses <select id="pause"><option value="0">Leave them</option><option value="1">At most 1 second</option><option value="0.6" selected>At most 0.6 seconds</option><option value="0.3">Quick, 0.3 seconds</option></select></label>
+    <label class="field">Voice <select id="voice"></select></label>
+    <label class="tick"><input id="loud" type="checkbox" checked> Make it evenly loud</label>
+    <fieldset class="seg"><legend>File</legend><div class="chips" id="formats"></div></fieldset>
+    <button class="btn main" id="go" type="button">Clean the sound</button>
+    <button class="btn" id="stop" type="button" hidden>Stop</button>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <p id="say" role="status"></p>
+  </section>
+  <section class="card" id="done" aria-labelledby="t3" hidden>
+    <h2 id="t3"><span>3</span> Listen and save</h2>
+    <div class="pair"><strong>Before</strong><audio id="before" controls></audio></div>
+    <div class="pair"><strong>After</strong><audio id="after" controls></audio></div>
+    <ul class="facts" id="facts"></ul>
+    <a class="btn main" id="save">Save the sound</a>
+  </section>
+  <footer class="small">Your sound stays on your device. Everything here is our own math, without a model. Works best on speech with a steady noise, like a fan, hiss or hum. Change only a voice you may use, and say that it was changed where people could take it for real.</footer>
+</main>
+<script type="module" src="./clean.js"></script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// comet-kit: local MCP server over stdio (plain Node 22, no dependencies, no shell; only make_voice fetches its voice files, once).
+// comet-kit: local MCP server over stdio (plain Node 22, no dependencies, no shell; only make_voice and make_transcript fetch their model files, once).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +55,7 @@ function runToolIsolated(name, args, { outDir, project }, timeoutMs, counter) {
 }
 
 // Exact parts, heroes and games take long; everything else has to be done in half a minute.
-const SLOW = { make_voice: 900000, make_part: 120000, make_pack: 180000, inspect: 120000, measure: 120000, change_feature: 180000, compare: 120000, fit: 120000, can_it_be_made: 120000, open_step: 120000, check_plan: 180000, make_game: 180000, check_recipe: 60000, look: 60000, make_hero: 90000, change_hero: 90000 };
+const SLOW = { make_voice: 900000, make_transcript: 900000, make_clean_sound: 300000, make_part: 120000, make_pack: 180000, inspect: 120000, measure: 120000, change_feature: 180000, compare: 120000, fit: 120000, can_it_be_made: 120000, open_step: 120000, check_plan: 180000, make_game: 180000, check_recipe: 60000, look: 60000, make_hero: 90000, change_hero: 90000 };
 
 const ownLimit = (limit, args) => (typeof limit === "function" ? limit(args ?? {}) : limit);
 const limitOf = (name, args) => (Object.hasOwn(SLOW, name) ? SLOW[name] : null) ?? (Object.hasOwn(own.limits, name) ? ownLimit(own.limits[name], args) : null) ?? 30000;
