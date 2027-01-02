@@ -3,7 +3,7 @@
 import { kitUrl } from "./kit-paths.js";
 
 const url = await kitUrl("./painted/people/painter.js"), { work } = await import(url);
-const many = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 2)), line = [], crew = [], kept = new Map();
+const many = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)), line = [], crew = [], kept = new Map();
 let size = 0, broken = typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined", busy = false;
 const ROOM = 120e6;                                               // bytes of pictures that stay
 
