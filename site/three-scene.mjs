@@ -413,17 +413,20 @@ export function createViewer(canvas, { onTap, onRender, stage = false } = {}) {
   const loop = () => { frame(); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 
-  function snapshot(targetCanvas) {
-    frame();
-    const ctx = targetCanvas.getContext("2d");
-    ctx.fillStyle = "#f7f8f4";
-    ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
-    // Keep aspect ratio so the model never stretches.
-    const cw = renderer.domElement.width, ch = renderer.domElement.height;
-    const side = Math.min(targetCanvas.width, targetCanvas.height);
-    const scale = Math.min(targetCanvas.width / cw, targetCanvas.height / ch) * 0.96;
-    ctx.drawImage(renderer.domElement, (targetCanvas.width - cw * scale) / 2, (targetCanvas.height - ch * scale) / 2, cw * scale, ch * scale);
-    void side;
+  /** A square picture of the model from `yaw` and `pitch`, however wide the stage is. */
+  function snapshot(targetCanvas, yaw = state.yaw, pitch = state.pitch) {
+    const size = targetCanvas.width, ratio = renderer.getPixelRatio(), was = [state.yaw, state.pitch, state.zoom];
+    renderer.setPixelRatio(1);
+    renderer.setSize(size, size, false);
+    camera.aspect = 1;
+    camera.updateProjectionMatrix();
+    [state.yaw, state.pitch, state.zoom] = [yaw, pitch, 1];
+    placeCamera();
+    draw();
+    targetCanvas.getContext("2d").drawImage(renderer.domElement, 0, 0);
+    [state.yaw, state.pitch, state.zoom] = was;
+    renderer.setPixelRatio(ratio); // the next frame puts the stage back to its size
+    state.dirty = true;
   }
 
   // Render from an explicit azimuth (yaw) and elevation (pitch in radians) into a target canvas.

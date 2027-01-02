@@ -12,8 +12,8 @@ high y. Every solid's bounding box is exactly `at` to `at + size` in world units
 is `x` or `y`). Colours, `noise` and `seed` never change 3D geometry.
 
 ## Step 1 (built): smooth 3D solids per part
-- `site/vendor/manifold/`: `manifold.js` and Apache-2.0 `LICENSE` from npm
-  `manifold-3d@4.0.0`; `manifold.wasm` is loaded from pinned jsDelivr `manifold-3d@4.0.0`.
+- `site/vendor/manifold/`: `manifold.js`, the engine itself as `wasm-data.js` and the Apache-2.0
+  `LICENSE`, from npm `manifold-3d@4.0.0`. Nothing is loaded from another website.
 - `cad/shapes.mjs`: `loadManifold()` (WASM setup once) and `partSolid(M, part)` for
   `box`, `cylinder`, `cone`, `sphere`, `gable` (incl. `top` ridge width) and `lattice`
   (1-unit bars across the two largest axes) with `at`, `size`, `top`, `along`.
@@ -39,6 +39,14 @@ is `x` or `y`). Colours, `noise` and `seed` never change 3D geometry.
   that don't touch, walls under 1.2 mm thick, and the finished size in cm.
 - Tests: `node --test tests/cad_export.test.mjs` (size, names, colours read back, watertight STL).
 
-## Later steps (not built yet)
-- Step 3: browser page in `site/` to load a recipe JSON, preview the parts with colour,
-  and download `.stl` and `.glb` locally (no server upload). Test: browser check + download bytes.
+## Step 3 (built): the page `site/3d.html`
+- `site/3d.js` shows a recipe as smooth 3D (`site/three-scene.mjs`, three.js from `site/vendor/three/`)
+  and as a pixel sprite, both from the same side; a tap on a part changes its colour.
+- It saves STL, GLB and PNG on the person's own device, copies the prompt for an AI and builds a pasted recipe.
+- Test: `python3 tools/make_site.py && node tests/web_3d_check.cjs`, at 390 and 1280 wide.
+
+## Step 4 (built): the looks
+- `round` on a box keeps its size: `tests/cad_round.test.mjs`.
+- `templates/shed`, `tractor` and `lighthouse` were looked at from eight sides, 3D and sprite. What was wrong
+  then is a test now: `tests/three_models.test.mjs` (one piece, printable at 8 cm, no wall through the roof,
+  a free door, a lamp that can be seen).

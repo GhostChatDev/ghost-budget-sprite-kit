@@ -26,7 +26,7 @@
     },
     "glb:lighthouse": {
       "kind": "glb",
-      "sha256": "35392c055a1a08815f7dcec15655276b78059d9f993f47e8ff471c14aac5c453"
+      "sha256": "f3984a6c74e1d712e3d495abd4368ba72d37000ddcf443022bcea4c193c5ba44"
     },
     "glb:pumpkin": {
       "kind": "glb",
@@ -34,11 +34,11 @@
     },
     "glb:shed": {
       "kind": "glb",
-      "sha256": "52262e6960f42a92ee7a26d98bfbdd56fe1acd29d99ebda05ba4a329336e319d"
+      "sha256": "a0f6903c7659350b6b49d0faf37c80c14cd09d01dd6239db3f9a9a7f55e08588"
     },
     "glb:tractor": {
       "kind": "glb",
-      "sha256": "cbb57b9cf3f7484d0d7754b581bd4662cf670424a545418dad9911e587f7287b"
+      "sha256": "670cdef5bd431a906792156b4174368f592a0e55e3d029a8929626432179924c"
     },
     "glb:tree": {
       "kind": "glb",
@@ -81,20 +81,20 @@
       "sha256": "6d583cbee9a9da602a832633f38c0a47b1e4b3ca072429d1b20473f6772f4713"
     },
     "3d:lighthouse": {
-      "png_bytes": 4301,
-      "sha256": "c30811c8f481e91371ce40c74461852b7f68680d8770cb4a17c451b63c259bae"
+      "png_bytes": 4466,
+      "sha256": "80f13aa0018c6e3d5c3e83e2afe9dc9fbc8bd155312d35584979563b44261cc2"
     },
     "3d:pumpkin": {
       "png_bytes": 2486,
       "sha256": "1da1050a8224911a9f7d108cab3b019cd706300ac22b9c17209f647f422c9acd"
     },
     "3d:shed": {
-      "png_bytes": 8405,
-      "sha256": "4af71db3ea7aeed950537ba50197de8e10d699f41db7990e979fc7fd76895547"
+      "png_bytes": 8236,
+      "sha256": "2ce7fd1f9343e0c6bf2b6d167682b67ea2305f4f987a91737298de173de009c6"
     },
     "3d:tractor": {
-      "png_bytes": 1326,
-      "sha256": "535278c72ad683cd9d8d476b767bfcb5aeb812291cfdae009ec54ef0bab765c5"
+      "png_bytes": 1620,
+      "sha256": "c855300085681d59e7e5b373cb708840d79f7643afe37e5731edd5dacb0ffd8c"
     },
     "3d:tree": {
       "png_bytes": 12727,

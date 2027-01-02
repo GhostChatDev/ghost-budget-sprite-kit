@@ -17,6 +17,7 @@ import { drawLit } from "./lit.js";
 const byId = (id) => document.getElementById(id);
 const statusEl = byId("status");
 const SWATCHES = ["#b5402f", "#d9822b", "#e8c547", "#5c8f3e", "#3f6fa8", "#7d5ba6", "#ede0c4", "#8b8f94", "#7a5230"];
+const VIEW = -0.55; // the side the 3D model is first seen from; both small pictures and the PNG show it too
 const SAMPLE_NAMES = ["shed", "tractor", "lighthouse", "barn", "house", "well", "cart", "windmill"];
 
 const SHED = {
@@ -63,12 +64,12 @@ function spriteArt() {
   return spriteCache;
 }
 
-function renderLitInto(target, turn = 0.65) {
+function renderLitInto(target, turn = VIEW) {
   const { canvas, light, meta } = spriteArt();
   const ctx = target.getContext("2d");
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, target.width, target.height);
-  ctx.fillStyle = "#f7f8f4";
+  ctx.fillStyle = "#eef0e8"; // as behind the 3D model
   ctx.fillRect(0, 0, target.width, target.height);
   // Measure the drawn picture once at a reference scale to find its exact centre offset and fit scale.
   const probe = document.createElement("canvas");
@@ -94,7 +95,7 @@ function renderLitInto(target, turn = 0.65) {
 }
 
 function drawSpritePane() {
-  renderLitInto(byId("mini-sprite"), 0.65);
+  renderLitInto(byId("mini-sprite"));
 }
 
 function renderPartsList() {
@@ -169,7 +170,7 @@ function applyColour(name, hex) {
   for (const item of parts) if (item.name === name) item.colour = hexOrName;
   viewer.recolourPart(name, want);
   viewer.frame();
-  viewer.snapshot(byId("mini-3d"));
+  viewer.snapshot(byId("mini-3d"), VIEW, 0.45);
   renderPartsList();
   drawSpritePane();
   updatePrintInfo();
@@ -182,7 +183,7 @@ function updatePrintInfo() {
   byId("print-info").textContent = `${r.sizeText} ${r.problems.length ? r.problems.join(" ") : "Ready to print."}`;
 }
 
-function loadRecipe(next, label = "") {
+function loadRecipe(next, label = "", template = null) {
   const problem = findProblems(next)[0];
   if (problem) throw new Error(problem);
   const built = buildParts(M, next);
@@ -190,11 +191,12 @@ function loadRecipe(next, label = "") {
   freeParts();
   recipe = structuredClone(next);
   parts = built;
+  for (const chip of byId("templates").children) chip.setAttribute("aria-pressed", String(chip.dataset.template === template));
   viewer.setModel(parts, recipe);
   renderPartsList();
   drawSpritePane();
   viewer.frame();
-  viewer.snapshot(byId("mini-3d"));
+  viewer.snapshot(byId("mini-3d"), VIEW, 0.45);
   updatePrintInfo();
   byId("recipe-input").value = JSON.stringify(recipe, null, 1);
   setStatus(`${recipe.name} ready${label ? ` (${label})` : ""}: ${parts.length} parts. Drag the model to turn it.`);
@@ -231,7 +233,7 @@ byId("dl-glb").addEventListener("click", () => {
 byId("dl-png").addEventListener("click", () => {
   const out = document.createElement("canvas");
   out.width = 720; out.height = 720;
-  renderLitInto(out, 0.65);
+  renderLitInto(out);
   out.toBlob((blob) => {
     if (!blob) return setStatus("PNG export failed.", true);
     const url = URL.createObjectURL(blob);
@@ -301,7 +303,7 @@ async function start() {
           templateRecipes.set(name, r);
         }
         if (mine !== wanted) return;
-        loadRecipe(structuredClone(r), i === 0 ? "starter" : "farm template");
+        loadRecipe(structuredClone(r), i === 0 ? "starter" : "farm template", name);
       } catch (err) { if (mine === wanted) setStatus(err.message, true); }
     });
     chips.append(chip);
@@ -313,7 +315,7 @@ async function start() {
     const res = await fetch(`${ASSET_ROOT}templates/shed/recipe.json`);
     if (res.ok) starter = await res.json();
   } catch {}
-  loadRecipe(structuredClone(starter), "starter");
+  loadRecipe(structuredClone(starter), "starter", "shed");
   window.__recipe3dReady = true;
 }
 

@@ -17,7 +17,7 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0,
 
 test("without the new settings the bytes are the same as before", () => {
   const shed = JSON.parse(fs.readFileSync(new URL("../templates/shed/recipe.json", import.meta.url)));
-  for (const [recipe, glb, stl] of [[shed, "52262e6960f42a92", "09b3aa6c95b54606"], [fixture("torso", "knight"), "7ede0abc9dcc02d3", "b39508e58f2e8586"]]) {
+  for (const [recipe, glb, stl] of [[shed, "a0f6903c7659350b", "596b8ec4aa9428d6"], [fixture("torso", "knight"), "7ede0abc9dcc02d3", "b39508e58f2e8586"]]) {
     const parts = buildParts(M, recipe);
     assert.equal(sha(toGlb(parts, { palette: recipe.palette })), glb, recipe.name);
     assert.equal(sha(toStl(M, parts).bytes), stl, recipe.name);
